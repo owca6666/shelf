@@ -31,21 +31,27 @@ jobs:
 
   docker:
     runs-on: ubuntu-latest
+    env:
+      APP_PASSWORD: test
     steps:
       - uses: actions/checkout@v7
       - run: docker build -t shelf:latest .
       - name: Start it the way Portainer does
         run: |
-          APP_PASSWORD=test docker compose up -d
-          for i in $(seq 30); do curl -fs http://localhost:8420/api/health && exit 0; sleep 2; done
-          docker compose logs; exit 1
+          docker compose up -d
+          curl -fsS --retry 30 --retry-delay 2 --retry-all-errors http://localhost:8420/api/health
       - name: The library survives a new container
         run: |
-          docker exec shelf test -s /app/data/shelf.db
+          api() { curl -fsS -b cookies -c cookies -H 'X-Shelf: 1' -H 'Content-Type: application/json' "$@"; }
+          api -d '{"password": "test"}' http://localhost:8420/api/login
+          api -d '{"title": "Still here", "media_type": "manga", "status": "ongoing"}' http://localhost:8420/api/series
           docker compose down
-          APP_PASSWORD=test docker compose up -d
-          sleep 5
-          docker exec shelf sh -c 'ls -ln /app/data && test -s /app/data/session.key'
+          docker compose up -d
+          curl -fsS --retry 30 --retry-delay 2 --retry-all-errors http://localhost:8420/api/health
+          api http://localhost:8420/api/series | grep "Still here"
+      - name: Log
+        if: failure()
+        run: docker compose logs
 
   windows:
     needs: app
