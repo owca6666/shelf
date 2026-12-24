@@ -198,7 +198,7 @@ python windows/package.py        # makes dist/Shelf-Windows.zip
 
 Every push to `main` runs the tests, starts the Docker image, and installs and removes Shelf on a real Windows machine.
 
-**To release:** change `VERSION` in `app/config.py`, then create a GitHub release with the matching tag, such as `v1.11.0`. The workflow publishes the image and attaches the downloads.
+**To release:** change `VERSION` in `app/config.py`, describe the changes in `CHANGELOG.md`, and push to `main`. If the tests pass, the workflow publishes the Docker image and a release with the downloads. Pushes that keep the same version are only tested.
 
 ## Privacy and the sites Shelf uses
 

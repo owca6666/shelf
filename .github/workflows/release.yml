@@ -1,29 +1,56 @@
-# Creating a release with a tag such as v1.11.0 tests everything, publishes the Docker image,
-# and attaches the Windows and Portainer downloads to that release.
-name: Release
+# Every push to main is tested. If app/config.py has a version that is not released yet, and the tests pass,
+# this also publishes the Docker image and a release with the Windows and Portainer downloads.
+name: Test and release
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
+  workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
   test:
     uses: ./.github/workflows/test.yml
 
-  publish:
+  version:
     needs: test
+    runs-on: ubuntu-latest
+    outputs:
+      number: ${{ steps.check.outputs.number }}
+      release: ${{ steps.check.outputs.release }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          number=$(sed -n 's/^VERSION = "\([0-9]*\.[0-9]*\.[0-9]*\)".*/\1/p' app/config.py)
+          test -n "$number" || { echo "::error::No version found in app/config.py"; exit 1; }
+          # An unfinished release, without its downloads, is completed.
+          gh release list --limit 1 >/dev/null  # stops here if GitHub cannot be asked
+          if gh release view "v$number" --json assets --jq '.assets[].name' 2>/dev/null | grep -qx Shelf-Windows.zip
+          then release=false; else release=true; fi
+          echo "Version $number, release: $release"
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: version
+    if: needs.version.outputs.release == 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
       packages: write
     steps:
       - uses: actions/checkout@v7
-      - name: Check that the tag matches the app's version
+      - name: Names
+        env:
+          NUMBER: ${{ needs.version.outputs.number }}
         run: |
-          version=$(sed -n 's/^VERSION = "\(.*\)"/\1/p' app/config.py)
-          test "v$version" = "$GITHUB_REF_NAME" || { echo "::error::The tag is $GITHUB_REF_NAME but app/config.py says $version"; exit 1; }
-          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "VERSION=$NUMBER" >> "$GITHUB_ENV"
           echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
       - uses: docker/setup-qemu-action@v4
       - uses: docker/setup-buildx-action@v4
@@ -45,12 +72,17 @@ jobs:
         with:
           name: windows
           path: release
-      - name: Attach the downloads
+      - name: Release with the downloads
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           sed "s#:-shelf:latest}#:-$IMAGE:latest}#" docker-compose.yml > release/docker-compose.yml
           grep -q "$IMAGE:latest" release/docker-compose.yml
           tar -czf release/shelf-portainer-build.tar.gz Dockerfile .dockerignore entrypoint.sh requirements.txt app web
-          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --generate-notes
-          gh release upload "$GITHUB_REF_NAME" release/* --clobber
+          awk -v h="## $VERSION" '$0 == h {on=1; next} /^## / {on=0} on' CHANGELOG.md | tr -d '\r' > notes.md
+          grep -q '[^[:space:]]' notes.md || echo "See the README for how to install." > notes.md
+          tag="v$VERSION"
+          if gh release view "$tag" >/dev/null 2>&1
+          then gh release upload "$tag" release/* --clobber
+          else gh release create "$tag" release/* --target "$GITHUB_SHA" --title "Shelf $VERSION" --notes-file notes.md
+          fi
