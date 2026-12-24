@@ -1,0 +1,82 @@
+name: Test
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+permissions:
+  contents: read
+
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - run: pip install -r requirements-dev.txt
+      - run: python -m pytest -q
+      - run: npm install --no-audit --no-fund && npm run typecheck && npm run build
+        working-directory: web
+      - run: python windows/package.py
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: dist/Shelf-Windows.zip
+          if-no-files-found: error
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t shelf:latest .
+      - name: Start it the way Portainer does
+        run: |
+          APP_PASSWORD=test docker compose up -d
+          for i in $(seq 30); do curl -fs http://localhost:8420/api/health && exit 0; sleep 2; done
+          docker compose logs; exit 1
+      - name: The library survives a new container
+        run: |
+          docker exec shelf test -s /app/data/shelf.db
+          docker compose down
+          APP_PASSWORD=test docker compose up -d
+          sleep 5
+          docker exec shelf sh -c 'ls -ln /app/data && test -s /app/data/session.key'
+
+  windows:
+    needs: app
+    runs-on: windows-latest
+    env:
+      SHELF_NO_WINDOW: "1"
+    steps:
+      - uses: actions/setup-python@v7
+        id: python
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows
+      - name: Install, start and remove
+        shell: powershell
+        env:
+          SHELF_PYTHON: ${{ steps.python.outputs.python-path }}
+        run: |
+          Expand-Archive Shelf-Windows.zip -DestinationPath out
+          $files = 'out\Shelf for Windows\files'
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$files\setup.ps1"
+          if ($LASTEXITCODE -ne 0) { throw 'The installer failed' }
+          $ok = $null
+          foreach ($i in 1..30) {
+            try { $ok = Invoke-RestMethod http://127.0.0.1:8420/api/health -TimeoutSec 2; break } catch { Start-Sleep 1 }
+          }
+          if (-not $ok.desktop) { Get-Content "$env:LOCALAPPDATA\Shelf\shelf.log" -ErrorAction SilentlyContinue; throw 'Shelf did not start' }
+          "Started Shelf $($ok.version)"
+          if (-not (Test-Path (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Shelf.lnk'))) { throw 'No shortcut' }
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$files\setup.ps1" -Uninstall
+          if ($LASTEXITCODE -ne 0) { throw 'The uninstaller failed' }
+          if (Test-Path "$env:LOCALAPPDATA\Shelf\app") { throw 'The app was not removed' }
+          if (-not (Test-Path "$env:LOCALAPPDATA\Shelf\data\shelf.db")) { throw 'The library was not kept' }

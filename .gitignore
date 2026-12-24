@@ -1,0 +1,17 @@
+# Your library and secrets must never be committed
+data/
+*.db
+*.db-wal
+*.db-shm
+*.key
+.env
+shelf-backup-*.zip
+shelf-20*.json
+shelf-20*.csv
+
+node_modules/
+web/dist/
+dist/
+__pycache__/
+.pytest_cache/
+.venv/

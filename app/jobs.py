@@ -1,0 +1,329 @@
+"""Background work: daily database backup, volume list updates and cover lookups."""
+import asyncio
+import json
+import logging
+import threading
+import time
+from datetime import date
+
+from . import covers, db, discover, pictures, prices, providers, repo
+
+log = logging.getLogger("shelf.jobs")
+_lock = threading.Lock()
+_waiting: set[int] = set()  # series added while a lookup was already running
+stopping = threading.Event()  # set when the app is closing, so long lookups give up at once
+state = {"running": False, "done": 0, "total": 0, "updated": 0, "phase": "", "message": "", "missing": 0}
+
+
+def sync_series(series_id: int, title: str, media: str, source: dict | None) -> dict:
+    """Refresh one series from its linked list, or link it if exactly one list clearly matches.
+
+    -> {"status": "applied" | "choose" | "none", ...}
+    """
+    discover.fill_author(series_id, title, media)
+    if source:
+        found = discover.reload(source)
+        if not found:
+            return {"status": "none", "problems": ["Its volume list has moved. Use Find volumes to link it again."]}
+        with db.write() as con:
+            return {"status": "applied", "report": discover.apply(con, series_id, found, source, add_all=False)}
+    with db.read() as con:
+        region = repo.get_settings(con)["region"]
+    candidates, problems = discover.find(title, media, region, auto=True)
+    if candidates and candidates[0].get("best"):
+        c = candidates[0]
+        with db.write() as con:
+            return {"status": "applied", "report": discover.apply(con, series_id, c, discover.source_of(c), add_all=True)}
+    return {"status": "choose" if candidates else "none", "candidates": discover.offer(series_id, candidates),
+            "problems": problems}
+
+
+def _sync_all() -> tuple[int, list[str], str]:
+    with db.read() as con:
+        rows = [dict(r) for r in con.execute(
+            "SELECT id, title, media_type, source FROM series WHERE status != 'dropped' "
+            # Ordinary books are only followed once you link a list: a saga you put together yourself
+            # must not be matched to something else with the same name.
+            "AND (source IS NOT NULL OR (media_type != 'other' AND NOT (total_volumes = 1 AND status = 'completed'))) "
+            "ORDER BY title")]
+    state.update(phase="Volume lists", done=0, total=len(rows))
+    changes, unsure, problem = 0, [], ""
+    for r in rows:
+        if stopping.is_set():
+            break
+        try:
+            out = sync_series(r["id"], r["title"], r["media_type"], json.loads(r["source"]) if r["source"] else None)
+        except (providers.Unavailable, repo.NotFound) as e:
+            out = {"status": "none", "problems": [str(e)]}
+        if out["status"] == "applied":
+            changes += sum(out["report"].values())
+        elif out["problems"]:
+            problem = out["problems"][0]
+        else:
+            unsure.append(r["title"])
+        state["done"] += 1
+        time.sleep(0.5)
+    return changes, unsure, problem
+
+
+def update_all(every: bool = False) -> None:
+    """Volume lists first, then covers and dates still missing. Prices are only checked when someone asks.
+
+    every: also look again for covers that were not found in the past week.
+    """
+    if not _lock.acquire(blocking=False):
+        return
+    try:
+        state.update(running=True, done=0, total=0, updated=0, message="")
+        changes, unsure, problem = _sync_all()
+        parts = [f"{changes} volume details added or updated" if changes else "Volume lists are up to date"]
+        if problem:
+            parts = [f"{changes} volume details updated", problem]
+        if unsure:
+            shown = ", ".join(unsure[:3]) + (f" and {len(unsure) - 3} more" if len(unsure) > 3 else "")
+            parts.append(f"Not matched: {shown}. Open the series and use Find volumes")
+        _covers(every=every)
+        state["message"] = ". ".join(p for p in [*parts, state["message"]] if p)
+    except Exception:
+        log.exception("update failed")
+        state["message"] = "The update stopped because of an error. See the container log."
+    finally:
+        state["running"] = False
+        _lock.release()
+    _run_waiting()
+
+
+def top_up_covers(series_id: int | None) -> None:
+    """Covers and missing dates for one series, or for everything with None."""
+    _waiting.add(series_id or 0)
+    _run_waiting()
+
+
+def _run_waiting() -> None:
+    while _waiting and not stopping.is_set():
+        if not _lock.acquire(blocking=False):
+            return  # whoever holds it calls this again when done
+        try:
+            sid = _waiting.pop() or None
+            state.update(running=True, done=0, total=0, updated=0, message="")
+            _covers(sid)
+        except KeyError:
+            pass
+        except Exception:
+            log.exception("lookup failed")
+        finally:
+            state["running"] = False
+            _lock.release()
+
+
+def _attach(volume_id: int, url: str | None) -> bool:
+    """Download a picture for a volume that has none."""
+    if not url or stopping.is_set():
+        return False
+    try:
+        name = covers.fetch(url)
+    except ValueError as e:
+        log.info("cover not saved from %s: %s", url, e)
+        return False
+    with db.write() as con:
+        done = con.execute("UPDATE volumes SET cover_file=? WHERE id=? AND cover_file IS NULL", (name, volume_id)).rowcount
+    state["updated"] += done
+    return bool(done)
+
+
+def _prices(rows: list[dict], where: str) -> str:
+    """Ask the shop about these volumes, saving as it goes. -> a problem to report, or ''"""
+    state.update(phase="Prices", done=0, total=len(rows))
+    problem = ""
+    for i in range(0, len(rows), prices.BATCH):
+        if stopping.is_set():
+            break
+        batch = rows[i:i + prices.BATCH]
+        offers, unsure, trouble = prices.look_up(batch, where)
+        problem = problem or trouble
+        prices.save([r for r in batch if r["isbn13"] not in unsure], offers)
+        if trouble and not offers:
+            break
+        for r in batch:
+            if not r["cover_file"]:
+                _attach(r["id"], (offers.get(r["isbn13"]) or {}).get("cover_url"))
+        state["done"] += len(batch)
+        time.sleep(0.5)
+    return problem
+
+
+def check_prices() -> None:
+    """Every book still wanted, when the button is pressed."""
+    if not _lock.acquire(blocking=False):
+        return
+    try:
+        state.update(running=True, done=0, total=0, updated=0, message="")
+        with db.read() as con:
+            rows, where = prices.due(con), repo.get_settings(con)["prices_from"]
+        problem = _prices(rows, where)
+        with db.read() as con:
+            found = sum(con.execute("SELECT count(*) FROM volumes WHERE id=? AND shop_price IS NOT NULL", (r["id"],)).fetchone()[0] for r in rows)
+        parts = [f"Prices found for {found} of {len(rows)} books" if rows else "No wanted books with an ISBN", problem]
+        state["message"] = ". ".join(p for p in parts if p)
+    except Exception:
+        log.exception("price check failed")
+        state["message"] = "The price check stopped because of an error. See the log."
+    finally:
+        state["running"] = False
+        _lock.release()
+    _run_waiting()
+
+
+def _covers_by_isbn(rows: list[dict], where: str, problems: dict, unsure: set) -> None:
+    """The shops that give prices also have pictures. Only the picture is kept here."""
+    rows = [r for r in rows if r["isbn13"]]
+    state.update(phase="Covers", done=0, total=len(rows))
+    for i in range(0, len(rows), prices.BATCH):
+        if stopping.is_set():
+            return
+        batch = rows[i:i + prices.BATCH]
+        offers, missed, problem = prices.look_up(batch, where)
+        unsure |= {r["id"] for r in batch if r["isbn13"] in missed}
+        for r in batch:
+            _attach(r["id"], (offers.get(r["isbn13"]) or {}).get("cover_url"))
+        if problem:
+            problems[problem] = None
+            if not offers:
+                unsure |= {r["id"] for r in rows[i:]}
+                return
+        state["done"] += len(batch)
+        time.sleep(0.5)
+
+
+def _without_cover(rows: list[dict]) -> list[dict]:
+    with db.read() as con:
+        return [r for r in rows if con.execute("SELECT 1 FROM volumes WHERE id=? AND cover_file IS NULL", (r["id"],)).fetchone()]
+
+
+def _covers(series_id: int | None = None, every: bool = False) -> None:
+    """Find missing covers, then blank dates. Reports into state["message"]."""
+    with db.read() as con:
+        rows, settings = pictures.missing(con, series_id, every), repo.get_settings(con)
+    problems: dict[str, None] = {}
+    unsure: set[int] = set()  # volumes some source could not be asked about
+    _covers_by_isbn(rows, settings["prices_from"], problems, unsure)
+    if settings["region"] == "PL":
+        _covers_by_title(_without_cover(rows), problems, unsure)
+    unsure |= _top_up(500, series_id, problems, {r["id"] for r in rows})
+    if stopping.is_set():
+        return
+    with db.write() as con:
+        con.executemany("UPDATE volumes SET cover_checked=? WHERE id=? AND cover_file IS NULL",
+                        [(date.today().isoformat(), r["id"]) for r in rows if r["id"] not in unsure])
+        still = [r["id"] for r in rows if con.execute("SELECT 1 FROM volumes WHERE id=? AND cover_file IS NULL", (r["id"],)).fetchone()]
+    state["missing"] = len(still)
+    parts = [f"Covers and dates added: {state['updated']}" if state["updated"] else "", f"Still without a cover: {len(still)}" if still else "",
+             "; ".join(problems)]
+    state["message"] = ". ".join(p for p in parts if p)
+
+
+def _covers_by_title(rows: list[dict], problems: dict, unsure: set) -> None:
+    groups: dict[int, list[dict]] = {}
+    for r in rows:
+        groups.setdefault(r["series_id"], []).append(r)
+    state.update(phase="Covers", done=0, total=len(rows))
+    left = []
+    for group in groups.values():
+        if stopping.is_set():
+            return
+        s, sure = group[0], True
+        if s["media_type"] != "other":
+            source = json.loads(s["source"]) if s["source"] else {}
+            titles = list({pictures.squash(t): t for t in (s["title"], source.get("name"), source.get("base")) if t}.values())
+            try:
+                found, sure = pictures.from_yatta(titles, s["media_type"], group)
+                for vid, url in found.items():
+                    _attach(vid, url)
+                    time.sleep(0.2)
+            except providers.Unavailable as e:
+                problems[str(e)], sure = None, False
+                unsure |= {r["id"] for r in group}
+            time.sleep(0.5)
+        if sure:
+            # An ordinary book in a saga is known by its own title. Imports are found by ISBN or not at all.
+            left += [{**r, "title": r["volume_title"], "number": None} if r["media_type"] == "other" and r["volume_title"] else r
+                     for r in group if not r["isbn13"] or r["isbn13"].startswith("97883")]
+        state["done"] += len(group)
+    left = _without_cover(left)
+    for i in range(0, len(left), prices.BATCH):
+        if stopping.is_set():
+            return
+        try:
+            for vid, url in pictures.from_shop(left[i:i + prices.BATCH]).items():
+                _attach(vid, url)
+        except providers.Unavailable as e:
+            problems[str(e)] = None
+            unsure |= {r["id"] for r in left[i:]}
+            return
+        time.sleep(0.5)
+
+
+def _top_up(limit: int, series_id: int | None, problems: dict, wanted: set[int]) -> set[int]:
+    """Fill blank release dates and covers from ISBNs. Never changes a value you entered.
+
+    -> volumes that not every source could be asked about.
+    """
+    with db.read() as con:
+        rows = [dict(r) for r in con.execute(
+            "SELECT id, isbn13, cover_file FROM volumes WHERE isbn13 IS NOT NULL "
+            "AND (cover_file IS NULL OR release_date IS NULL) AND (?1 IS NULL OR series_id=?1) "
+            "ORDER BY cover_file IS NOT NULL, updated_at", (series_id,))]
+    rows = [r for r in rows if r["cover_file"] or r["id"] in wanted]
+    unsure, rows = {r["id"] for r in rows[limit:]}, rows[:limit]
+    state.update(phase="Covers and dates", done=0, total=len(rows))
+    for i, r in enumerate(rows):
+        if stopping.is_set():
+            break
+        answer = providers.lookup_isbn(r["isbn13"])
+        problems.update(dict.fromkeys(answer["problems"]))
+        if answer["problems"]:
+            unsure.add(r["id"])
+        if not answer["answered"]:  # nobody is reachable, so stop here and try the rest another day
+            return unsure | {x["id"] for x in rows[i:]}
+        got = answer["result"]
+        with db.write() as con:
+            # Conditions are re-checked here in case the volume was edited meanwhile.
+            state["updated"] += con.execute(
+                "UPDATE volumes SET release_date=?1, auto_date=?1 WHERE id=?2 AND release_date IS NULL AND ?1 IS NOT NULL",
+                (got.get("release_date"), r["id"])).rowcount
+            con.execute(f"UPDATE volumes SET {repo.TOUCH} WHERE id=?", (r["id"],))
+        if not r["cover_file"]:
+            _attach(r["id"], got.get("cover_url"))
+        state["done"] += 1
+        time.sleep(0.5)
+    return unsure
+
+
+def _housekeeping() -> bool:
+    db.daily_backup()
+    with db.write() as con:  # holds the write lock so a cover being attached is not pruned
+        covers.prune(repo.covers_in_use(con))
+        return repo.get_settings(con)["auto_lookup"]
+
+
+def _daily_update() -> None:
+    """At most once a day, however often the app is opened. An interrupted run is tried again next time."""
+    today = date.today().isoformat()
+    with db.read() as con:
+        row = con.execute("SELECT value FROM settings WHERE key='last_update'").fetchone()
+    if row and json.loads(row["value"]) == today:
+        return
+    update_all()
+    if not stopping.is_set():
+        with db.write() as con:
+            con.execute("INSERT OR REPLACE INTO settings VALUES ('last_update',?)", (json.dumps(today),))
+
+
+async def loop() -> None:
+    while True:
+        try:
+            if await asyncio.to_thread(_housekeeping):
+                await asyncio.to_thread(_daily_update)
+        except Exception:
+            log.exception("housekeeping failed")
+        await asyncio.sleep(3600)

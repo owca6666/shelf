@@ -1,0 +1,28 @@
+# Paste this into Portainer: Stacks > Add stack > Web editor.
+# If the image below is "shelf:latest", build it first. See the README.
+services:
+  shelf:
+    image: ${SHELF_IMAGE:-shelf:latest}
+    container_name: shelf
+    restart: unless-stopped
+    ports:
+      - "${SHELF_PORT:-8420}:8000"
+    environment:
+      TZ: ${TZ:-Europe/Warsaw}
+      PUID: ${PUID:-1000}                  # owner of the files in /app/data
+      PGID: ${PGID:-1000}
+      APP_PASSWORD: ${APP_PASSWORD:-}      # empty = no login. Set one before exposing Shelf
+      DEFAULT_REGION: ${DEFAULT_REGION:-PL}      # PL or GB: shops, currency and editions; first start only
+      SEED_SAMPLE_DATA: ${SEED_SAMPLE_DATA:-false} # true = start with three sample series
+      BACKUP_KEEP: ${BACKUP_KEEP:-7}       # daily database backups to keep; 0 turns them off
+      GOOGLE_BOOKS_API_KEY: ${GOOGLE_BOOKS_API_KEY:-}  # optional: more covers and books
+    volumes:
+      - shelf_data:/app/data
+      # Prefer a folder you can see? Replace the line above with an absolute path:
+      # - /srv/shelf:/app/data
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  shelf_data:
+    name: shelf_data

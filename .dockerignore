@@ -1,0 +1,12 @@
+.git
+.github
+data
+tests
+windows
+shelf_windows.py
+shelf.ico
+**/node_modules
+**/dist
+**/__pycache__
+**/.pytest_cache
+*.md

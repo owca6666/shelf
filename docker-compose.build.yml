@@ -1,0 +1,6 @@
+# For a Portainer "Repository" stack, or a plain checkout: builds the image itself.
+#   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+services:
+  shelf:
+    build: .
+    pull_policy: build

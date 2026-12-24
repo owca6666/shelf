@@ -1,0 +1,181 @@
+"""Record shapes copied from data.bn.org.pl and e-isbn.pl on 24 December 2026."""
+import urllib.parse
+
+import pytest
+
+from app import domain, jobs, links, poland, providers
+from test_api import new_series, ok
+
+
+def bib(title, sub, n, isbns, when, genre="Manga Fantasy", language="polski", form="Książki Komiksy i książki obrazkowe", publisher="Waneko"):
+    s245 = [{"a": title}] + ([{"b": sub}] if sub else []) + ([{"n": x} for x in ([n] if isinstance(n, str) else n)]) + [{"c": "autor."}]
+    return {"language": language, "genre": genre, "formOfWork": form, "publisher": publisher, "marc": {"leader": "x", "fields": [
+        {"001": "b1"}, *({"020": {"ind1": " ", "subfields": x}} for x in isbns),
+        {"245": {"subfields": s245}}, {"260": {"subfields": [{"a": "Warszawa :"}, {"c": when}]}}]}}
+
+
+def onix(isbn, title, part, when, form="BC"):
+    return (f'<ONIXMessage xmlns="http://ns.editeur.org/onix/3.0/reference" release="3.0"><Header/><Product datestamp="20260720">'
+            f"<ProductIdentifier><ProductIDType>15</ProductIDType><IDValue>{isbn}</IDValue></ProductIdentifier><ProductIdentifier>"
+            f"<ProductIDType>01</ProductIDType><IDValue>b1000002939998</IDValue></ProductIdentifier><DescriptiveDetail><ProductForm>{form}"
+            f"</ProductForm><TitleDetail><TitleElement><PartNumber>{part}</PartNumber><TitleText>{title}</TitleText></TitleElement></TitleDetail>"
+            f"</DescriptiveDetail><PublishingDetail><PublishingDate><PublishingDateRole>01</PublishingDateRole><Date>{when}</Date></PublishingDate>"
+            f"</PublishingDetail></Product></ONIXMessage>")
+
+
+NONE = '<ONIXMessage xmlns="http://ns.editeur.org/onix/3.0/reference" release="3.0"><Header/></ONIXMessage>'
+NOVEL = dict(genre="Fantastyka Powieść", form="Książki")
+RE = "Re: zero :"
+RE_SUB = "życie w innym świecie od zera = Life in a different world from zero : light novel."
+BIBS = [
+    bib("Frieren :", "u kresu drogi.", "1 /", [[{"a": "9788382571257"}, {"q": "(oprawa miękka) :"}, {"c": "zł 29,99 : zł 32,99 : zł 34,99"}]], "maj 2023."),
+    bib("Frieren :", "u kresu drogi.", "13 /", [[{"a": "9788382577761"}, {"c": "zł 32,99 : zł 34,99"}]], "lipiec 2025."),
+    bib("Atak tytanów =", "Shingeki no Kyojin.", "14 /", [[{"a": "9788374714006"}, {"q": "całość"}], [{"a": "9788374714143"}, {"q": "t. 14"}, {"c": "zł 25,20"}]], "2017."),
+    bib("Atak tytanów :", "before the fall.", "6 /", [[{"a": "9788382643763"}, {"q": "(oprawa miękka ; t. 6) :"}, {"c": "zł 63"}]], "kwiecień 2026."),
+    bib("Zapiski zielarki.", "", "7 /", [[{"a": "9788382571424"}, {"q": "(oprawa twarda ;"}, {"q": "edycja specjalna) :"}, {"c": "zł 49,99"}],
+                                       [{"a": "9788382571417"}, {"q": "(oprawa miękka ;"}, {"q": "edycja zwykła) :"}, {"c": "zł 34,99"}]], "kwiecień 2023."),
+    bib("Spy x Family.", "", ["Vol. 2,"], [[{"z": "9788380968349"}, {"q": "(ponownie nadany ;"}, {"q": "t. 2) :"}, {"c": "zł 24,99"}]], "2024."),
+    bib("Sword Art Online Progressive.", "", "001 /", [[{"a": "9788366132573"}, {"c": "zł 29,90"}]], "lipiec 2019.", **NOVEL),
+    bib(RE, RE_SUB, "4 /", [[{"a": "9788380962255"}, {"q": "t. 4"}, {"c": "zł 24,99"}]], "2017.", **NOVEL),
+    bib("Overlord.", "", "7 /", [[{"a": "9788380014459"}, {"c": "zł 24,99"}]], "marzec 2019."),
+    bib("Overlord wojna.", "", "2 /", [[{"a": "9788380014459"}]], "2001.", genre="Artykuł z czasopisma naukowego", form=""),
+    bib("Frieren.", "", "1 /", [[{"a": "9781974725762"}]], "2021.", language="angielski"),
+]
+BOOKS = {
+    "9788382571257": ("Frieren. U kresu drogi", "1", "20230424"), "9788382577761": ("Frieren. U kresu drogi", "13", "20250707"),
+    "9788382574463": ("Frieren. U kresu drogi", "7", "20240617"), "9788382643763": ("Atak Tytanów Before the Fall", "6", "20260309"),
+    "9788382643794": ("Atak Tytanów Before the Fall", "9", "20371214"), "9788374714143": ("Atak tytanów =Shingeki no Kyojin.", "14", "20171230"),
+    "9788382571424": ("Zapiski zielarki", "7", "20230405", "BB"), "9788382571417": ("Zapiski zielarki", "7", "20230405"),
+    "9788380962255": ("Re: Zero- Życie w innym świecie od zera (LN)", "4", "20171009"),
+    "9788380962262": ("Re: Zero- Życie w innym świecie od zera (LN)", "5", "20171208"),
+    "9788380962330": ("Re: Zero Życie w innym świecie od zera. Księga 1- Dzień w stolicy", "1", "20170424"),
+}
+
+
+@pytest.fixture
+def polish(api, env):
+    ok(api.put("/api/settings", json={"settings": {"region": "PL"}}))
+
+    def words(url, key):
+        return poland.fold(urllib.parse.parse_qs(url.split("?", 1)[1])[key][0]).split()
+
+    def fake_json(url, body=None, **k):
+        if "data.bn.org.pl" in url:
+            want = words(url, "title")
+            return {"nextPage": "https://data.bn.org.pl/api/x", "bibs": [b for b in BIBS if all(
+                w in poland.fold(" ".join(v for s in b["marc"]["fields"][-2]["245"]["subfields"] for v in s.values())).split() for w in want)]}
+        if "wikipedia" in url:
+            return {"query": {"search": [], "pages": []}}
+        raise OSError
+
+    def fake_text(url):
+        q = urllib.parse.parse_qs(url.split("?", 1)[1])
+        if "api.xml" in url:
+            return onix(q["isbn"][0], *BOOKS[q["isbn"][0]]) if q["isbn"][0] in BOOKS else NONE
+        if q["offset"][0] != "0":
+            return "<html></html>"
+        want = words(url, "szukaj_fraza")
+        return "".join(f'<td class="vam"><a href="/x?record_id=1">{i[:3]}-{i[3:5]}-{i[5:12]}-{i[12]}</a>\n </td> <td class="vam"><a href="/x">\n Autor<br> {b[0]} <br> Książka </a> </td>'
+                       for i, b in BOOKS.items() if set(want) & set(poland.fold(b[0]).split()))
+    env.setattr(providers, "http_json", fake_json)
+    env.setattr(providers, "http_text", fake_text)
+    env.setattr(jobs, "top_up_covers", lambda *a: None)
+    env.setattr(jobs.time, "sleep", lambda s: None)
+    return api
+
+
+def auto(api, title, media):
+    s = new_series(api, title=title, media_type=media)
+    r = ok(api.post(f"/api/series/{s['id']}/find", json={"auto": True}))
+    return r, {v["number"]: v for v in ok(api.get(f"/api/series/{s['id']}"))["volumes"]}
+
+
+def test_polish_prices():
+    for text in ("34,99", "34.99", "34,99 zł", "34,99 PLN"):
+        assert domain.parse_money(text, "PLN") == 3499
+    assert domain.parse_money("1 234,50 zł", "PLN") == domain.parse_money("1.234,50", "PLN") == 123450
+    assert domain.parse_money("1,234.50", "GBP") == 123450 and domain.parse_money("29,9", "PLN") == 2990
+
+
+@pytest.mark.parametrize("title", ["Frieren", "Frieren. U kresu drogi", "Frieren: U kresu drogi", "frieren - u kresu drogi"])
+def test_frieren(polish, title):
+    r, v = auto(polish, title, "manga")
+    assert r["status"] == "applied" and set(v) == {"1", "7", "13"}
+    assert v["1"]["isbn13"] == "9788382571257" and v["1"]["release_date"] == "2023-04-24"
+    assert v["1"]["rrp"] == 3499 and v["1"]["currency"] == "PLN" and v["1"]["status"] == "wishlist"
+
+
+def test_main_series_and_spin_off_stay_apart(polish):
+    r, v = auto(polish, "Atak tytanów", "manga")
+    assert r["status"] == "applied" and set(v) == {"14"} and v["14"]["isbn13"] == "9788374714143"
+    assert v["14"]["release_date"] is None  # 30 December only means "some time in 2017"
+    r, v = auto(polish, "Atak Tytanów: Before the Fall", "manga")
+    assert set(v) == {"6", "9"} and v["6"]["rrp"] == 6300
+    assert [x["number"] for x in ok(polish.get("/api/upcoming"))["dated"]] == ["9"]  # announced, not yet published
+    assert auto(polish, "Atak tytanów: Lost Girls", "manga")[0]["status"] == "choose"
+
+
+def test_editions_and_media(polish):
+    assert auto(polish, "Zapiski zielarki", "manga")[1]["7"]["isbn13"] == "9788382571417"  # the ordinary paperback
+    assert auto(polish, "Spy x Family", "manga")[1]["2"]["isbn13"] == "9788380968349"
+    assert auto(polish, "Sword Art Online Progressive", "light_novel")[1]["1"]["rrp"] == 2990
+    r, v = auto(polish, "Re:Zero", "light_novel")
+    assert r["status"] == "applied" and set(v) == {"4", "5"}
+    assert auto(polish, "Overlord", "light_novel")[0]["status"] == "choose"  # only the manga is there
+
+
+def test_one_source_down(polish, env):
+    def down(url):
+        raise OSError
+    env.setattr(providers, "http_text", down)
+    r, v = auto(polish, "Frieren", "manga")
+    assert r["status"] == "applied" and set(v) == {"1", "13"} and v["1"]["release_date"] is None
+
+
+def test_region_switch_and_links(api):
+    s = new_series(api, title="Frieren. U kresu drogi", range="1, 3")
+    ok(api.patch(f"/api/volumes/{s['volumes'][0]['id']}", json={"price_paid": 899, "isbn13": "9788382571257"}))
+    out = ok(api.put("/api/settings", json={"settings": {"region": "PL"}}))
+    assert out["settings"] == {"region": "PL", "auto_lookup": False, "currency": "PLN", "amazon_domain": "amazon.pl", "prices_from": "PL"}
+    s = ok(api.get(f"/api/series/{s['id']}"))
+    urls = {x["name"]: x["url"] for x in s["volumes"][0]["links"]}
+    assert urls == {"Empik": "https://www.empik.com/szukaj/produkt?q=9788382571257",
+                    "TaniaKsiazka": "https://www.taniaksiazka.pl/Szukaj/q-9788382571257",
+                    "Mangastore": "https://mangastore.pl/szukaj.html?szukaj=9788382571257",
+                    "Świat Książki": "https://www.swiatksiazki.pl/search/9788382571257",
+                    "Yatta": "https://yatta.pl/katalog.html?katalog_typ=4&szukane=Frieren.%20U%20kresu%20drogi"}
+    gap = {x["name"]: x["url"] for x in s["gaps"][0]["links"]}
+    assert gap["Empik"].endswith("q=Frieren.%20U%20kresu%20drogi%20tom%202") and gap["Mangastore"].endswith("=Frieren.%20U%20kresu%20drogi")
+    assert s["volumes"][0]["currency"] == "GBP"  # money already entered is not relabelled
+    ok(api.put("/api/settings", json={"settings": {"region": "XX"}}), 422)
+    assert ok(api.put("/api/settings", json={"settings": {"region": "GB"}}))["stores"][0]["key"] == "waterstones"
+    for r in links.REGIONS:
+        for st in links.default_stores(r):
+            links.check_template(st["search_template"], True), links.check_template(st["product_template"], False)
+
+
+def test_polish_sample(polish):
+    ok(polish.post("/api/sample"))
+    lib = {s["title"]: s for s in ok(polish.get("/api/series"))}
+    assert [g["number"] for g in lib["Frieren. U kresu drogi"]["gaps"]] == ["7"]
+    assert all(v["currency"] == "PLN" for s in lib.values() for v in s["volumes"])
+
+
+def test_google_key_and_desktop(api, env):
+    from app import config
+    env.setattr(config, "GOOGLE_KEY_FROM_ENV", False)
+    env.setattr(config, "GOOGLE_BOOKS_API_KEY", "")
+    assert ok(api.put("/api/google-key", json={"key": "abcdefghijkl"}))["google_key"] is True
+    assert "abcdefghijkl" not in api.get("/api/export/json").text + api.get("/api/session").text
+    assert ok(api.put("/api/google-key", json={"key": ""}))["google_key"] is False
+    ok(api.post("/api/quit"), 404)
+    env.setattr(config, "DESKTOP", True)
+    ok(api.get("/api/overview"), 403)  # Host is 'testserver'
+    ok(api.get("/api/overview", headers={"host": "127.0.0.1:8420"}))
+
+
+def test_sample_skips_series_you_already_have(polish):
+    new_series(polish, title="Frieren. U kresu drogi", range="1")
+    ok(polish.post("/api/sample"))
+    lib = {s["title"]: s for s in ok(polish.get("/api/series"))}
+    assert len(lib) == 3 and len(lib["Frieren. U kresu drogi"]["volumes"]) == 1
