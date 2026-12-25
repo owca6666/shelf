@@ -55,7 +55,7 @@ export function SeriesPage({ id }: { id: number }) {
         <div className="min-w-0 flex-1 max-w-2xl">
           <h1 className="text-xl sm:text-3xl font-semibold tracking-tight">{s.title}</h1>
           <p className="text-muted mt-1">{s.author && <><AuthorLinks text={s.author} className="text-ink font-medium" /> · </>}{[MEDIA[s.media_type], s.publisher, s.demographic].filter(Boolean).join(" · ")}</p>
-          <div className="flex flex-wrap gap-1.5 mt-3"><Badge kind={s.status} /><GapPill series={s} /></div>
+          <div className="flex flex-wrap gap-1.5 mt-3"><Badge kind={s.status} /><GapPill series={s} />{!s.auto_update && <span className="pill" style={{ "--c": "var(--muted)" }}>Not updated automatically</span>}</div>
           <div className="mt-5 max-w-md"><p className="text-sm font-medium mb-1.5"><Progress series={s} />{!s.progress.target_known && s.progress.target > 0 && <span className="text-muted font-normal"> so far</span>}</p><Spines series={s} /></div>
           <p className="mt-4 text-sm"><span className="font-semibold text-base">{spent(s) === "–" ? money(0, settings.currency) : spent(s)}</span> <span className="text-muted">spent{avg != null && `, ${money(avg, stats.currency)} per volume`}{s.money.filter((m) => m.committed).map((m) => `, ${money(m.committed, m.currency)} pre-ordered`)}</span></p>
           {!!priced.length && <p className="text-sm mt-1"><span className="font-semibold">{money(toBuy, settings.currency)}</span> <span className="text-muted">to buy {priced.length === wanted.length ? (priced.length === 1 ? "the one you want" : `all ${priced.length} you want`) : `${priced.length} of the ${wanted.length} you want`}, at today's shop prices</span></p>}

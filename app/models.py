@@ -26,6 +26,7 @@ class SeriesIn(Base):
     demographic: str = Field("", max_length=200)
     notes: str = Field("", max_length=10_000)
     total_volumes: int | None = Field(None, ge=1, le=2000)
+    auto_update: bool = True
 
     @field_validator("media_type", mode="before")
     @classmethod

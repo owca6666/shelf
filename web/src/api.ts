@@ -14,7 +14,7 @@ export interface Volume {
 export interface Gap { volume_id: number | null; series_id: number; number: string; number_milli: number; links: StoreLink[] }
 export interface Series {
   id: number; title: string; media_type: Media; status: SeriesStatus; publisher: string; author: string; demographic: string;
-  notes: string; total_volumes: number | null; cover: string | null; is_sample: boolean; single: boolean; hidden: string[]; source: { provider: string; page: string; name: string; checked: string } | null; volumes: Volume[]; gaps: Gap[];
+  notes: string; total_volumes: number | null; cover: string | null; is_sample: boolean; single: boolean; auto_update: boolean; hidden: string[]; source: { provider: string; page: string; name: string; checked: string } | null; volumes: Volume[]; gaps: Gap[];
   money: { currency: string; spent: number; committed: number }[];
   progress: { owned: number; extras: number; target: number; target_known: boolean; percent: number; next_number_milli: number };
 }

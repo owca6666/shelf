@@ -42,7 +42,8 @@ def group(con, data: dict) -> int:
             values = {b[field] for b, _, _ in books}
             return values.pop() if len(values) == 1 else ""
         fields = {"title": title, "media_type": data.get("media_type") or books[0][0]["media_type"],
-                  "status": data.get("status") or "ongoing", "author": shared("author"), "publisher": shared("publisher")}
+                  "status": data.get("status") or "ongoing", "author": shared("author"), "publisher": shared("publisher"),
+                  "auto_update": any(b["auto_update"] for b, _, _ in books)}
         # A series may share its name with one of its books, which still exists at this point.
         target = repo.save_series(con, {**fields, "title": secrets.token_hex(16)})
     else:
@@ -81,7 +82,7 @@ def take_out(con, volume_id: int) -> int:
     left = con.execute("SELECT count(*) FROM volumes WHERE series_id=? AND id!=?", (s["id"], volume_id)).fetchone()[0]
     title = v["title"] or f"{s['title']} {domain.format_number(v['number_milli'])}"
     book = {"title": secrets.token_hex(16), "media_type": s["media_type"], "status": "completed", "total_volumes": 1,
-            "author": s["author"], "publisher": s["publisher"]}
+            "author": s["author"], "publisher": s["publisher"], "auto_update": s["auto_update"]}
     sid = repo.save_series(con, book)
     con.execute(f"UPDATE volumes SET series_id=?, number_milli=1000, title='', {repo.TOUCH} WHERE id=?", (sid, volume_id))
     if not left:

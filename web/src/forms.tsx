@@ -75,7 +75,7 @@ function SeriesForm({ series, tabs }: { series?: Series; tabs?: any }) {
   const [f, setF] = useState(() => ({
     title: series?.title ?? "", media_type: series?.media_type ?? "manga", status: series?.status ?? "ongoing",
     total_volumes: series?.total_volumes?.toString() ?? "", publisher: series?.publisher ?? "", author: series?.author ?? "",
-    demographic: series?.demographic ?? "", notes: series?.notes ?? "", range: "",
+    demographic: series?.demographic ?? "", notes: series?.notes ?? "", range: "", auto_update: series?.auto_update ?? true,
   }));
   const [cover, setCover] = useState<Pending>({});
   const [found, setFound] = useState<{ results: any[]; problems: string[] } | null>(null);
@@ -146,6 +146,10 @@ function SeriesForm({ series, tabs }: { series?: Series; tabs?: any }) {
         {!series && (
           <label className="flex items-start gap-2.5 text-sm"><input type="checkbox" className="size-4 mt-0.5 accent-[var(--accent-fill)]" checked={auto} onChange={(e) => setAuto(e.target.checked)} />
             <span><span className="font-medium">Find the volumes for me</span><span className="block text-muted">Adds every published volume with its ISBN and release date. Ones you don't own go on your wishlist.</span></span></label>
+        )}
+        {series && (
+          <label className="flex items-start gap-2.5 text-sm"><input type="checkbox" className="size-4 mt-0.5 accent-[var(--accent-fill)]" checked={f.auto_update} onChange={(e) => setF((x) => ({ ...x, auto_update: e.target.checked }))} />
+            <span><span className="font-medium">Update automatically</span><span className="block text-muted">Untick to leave this {series.single ? "book" : "series"} out when Shelf looks for new volumes, dates and covers.</span></span></label>
         )}
         <div className="grid grid-cols-2 gap-3">
           <Field label="Author">{(p) => <input {...p} className="field" value={f.author} onChange={set("author")} />}</Field>

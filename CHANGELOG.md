@@ -2,6 +2,11 @@
 
 The section for each version becomes the notes of its release.
 
+## 1.12.0
+
+- Leave a series out of automatic updates: open it, choose **Edit** and untick **Update automatically**. Shelf then stops looking for its new volumes, dates and covers, both daily and with **Update all series**. The buttons on the series page still work.
+- **Settings** lists the series you left out.
+
 ## 1.11.0
 
 First public release.

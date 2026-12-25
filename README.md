@@ -95,7 +95,7 @@ When you add a series, Shelf looks for its volume list and brings in every volum
 - **With Poland chosen:** the National Library of Poland and the e-ISBN registry, which also lists some announced books. English lists are offered for you to choose.
 - **With the United Kingdom chosen:** Wikipedia's volume lists. Dates are often the US release, and UK shops can differ.
 - **When it isn't sure,** it shows the options and lets you choose.
-- **Once a day** it checks manga, light novels and any list you linked. Turn this off in Settings.
+- **Once a day** it checks manga, light novels and any list you linked. Turn this off in Settings, or for one series with **Edit > Update automatically**. That also leaves it out of **Update all series**, but not of the buttons on its own page.
 - **Your entries win.** A date or ISBN you typed is never changed, and a volume you deleted is not added back by the daily check.
 
 ## Upcoming releases

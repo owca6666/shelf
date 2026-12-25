@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { LuChevronDown, LuChevronUp, LuDownload, LuPlus, LuTrash2, LuUpload } from "react-icons/lu";
 import { api, ApiError, plural, Store } from "../api";
-import { useApp, useData } from "../state";
+import { Link, useApp, useData } from "../state";
 import { Field, PageHead } from "../ui";
 
 export async function loadSample({ reload, toast }: any) {
@@ -82,6 +82,7 @@ function Stores() {
 function Lookups() {
   const { reload, toast } = useApp(), { settings } = useData();
   const [job, setJob] = useState<any>(null);
+  const off = useData().series.filter((x) => !x.auto_update);
   const running = !!job?.running;
   useEffect(() => { api("lookup/refresh").then(setJob).catch(() => {}); }, []);
   useEffect(() => {
@@ -94,6 +95,7 @@ function Lookups() {
   return (
     <Section title="Updates" note="Finds new volumes, ISBNs, release dates and missing covers. Dates you typed yourself are never changed. Prices are only checked when you ask.">
       <label className="flex items-center gap-2.5 text-sm font-medium"><input type="checkbox" className="size-4 accent-[var(--accent-fill)]" checked={settings.auto_lookup} onChange={auto} />Look for new volumes, dates and covers once a day</label>
+      <p className="text-sm text-muted mt-2">{off.length ? <>Left out: {off.map((x, i) => <span key={x.id}>{i > 0 && ", "}<Link to={`/series/${x.id}`} className="text-accent">{x.title}</Link></span>)}.</> : "To leave a series out, open it and choose Edit."}</p>
       <div className="flex flex-wrap items-center gap-3 mt-4"><button className="btn" disabled={running} onClick={start("lookup/refresh")}>Update all series</button><button className="btn" disabled={running} onClick={start("prices")}>Check all prices</button><span className="text-sm text-muted" role="status">{running ? (job.total ? `${job.phase}: ${job.done} of ${job.total}` : "Working…") : job?.message}</span></div>
     </Section>
   );

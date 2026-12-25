@@ -179,6 +179,7 @@ def test_upgrade_from_1_0(env, tmp_path):
         con.execute("DROP TRIGGER hidden_follows_volume")
         con.execute("DROP TABLE hidden_releases")
         con.execute("ALTER TABLE series DROP COLUMN source")
+        con.execute("ALTER TABLE series DROP COLUMN auto_update")
         for col in ("auto_date", "shop_price", "shop_currency", "shop_name", "shop_url", "shop_stock", "shop_checked", "cover_checked"):
             con.execute(f"ALTER TABLE volumes DROP COLUMN {col}")
         con.execute("INSERT INTO settings VALUES ('auto_lookup','false')")

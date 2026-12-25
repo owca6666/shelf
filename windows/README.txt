@@ -48,6 +48,11 @@ Click Hide on a book to keep it out of Upcoming and the dashboard. To bring it
 back, use Show hidden at the bottom of the page. Series marked Completed, or
 where you own every volume, are left out, except for books you pre-ordered.
 
+LEAVING A SERIES OUT OF UPDATES
+Open the series, click Edit and untick "Update automatically". Shelf then stops
+looking for its new volumes, dates and covers. The buttons on the series page
+still work. Settings lists the series you left out.
+
 MAKING A SERIES FROM YOUR BOOKS
 Library > Make a series, click the books, then Make a series again. Set the
 name and order. To undo it for one book: open the series, click the book,

@@ -41,7 +41,7 @@ def sync_series(series_id: int, title: str, media: str, source: dict | None) -> 
 def _sync_all() -> tuple[int, list[str], str]:
     with db.read() as con:
         rows = [dict(r) for r in con.execute(
-            "SELECT id, title, media_type, source FROM series WHERE status != 'dropped' "
+            "SELECT id, title, media_type, source FROM series WHERE status != 'dropped' AND auto_update=1 "
             # Ordinary books are only followed once you link a list: a saga you put together yourself
             # must not be matched to something else with the same name.
             "AND (source IS NOT NULL OR (media_type != 'other' AND NOT (total_volumes = 1 AND status = 'completed'))) "
@@ -69,6 +69,7 @@ def _sync_all() -> tuple[int, list[str], str]:
 def update_all(every: bool = False) -> None:
     """Volume lists first, then covers and dates still missing. Prices are only checked when someone asks.
 
+    Series left out of automatic updates are skipped; their own buttons still work.
     every: also look again for covers that were not found in the past week.
     """
     if not _lock.acquire(blocking=False):
@@ -82,7 +83,7 @@ def update_all(every: bool = False) -> None:
         if unsure:
             shown = ", ".join(unsure[:3]) + (f" and {len(unsure) - 3} more" if len(unsure) > 3 else "")
             parts.append(f"Not matched: {shown}. Open the series and use Find volumes")
-        _covers(every=every)
+        _covers(every=every, followed=True)
         state["message"] = ". ".join(p for p in [*parts, state["message"]] if p)
     except Exception:
         log.exception("update failed")
@@ -200,16 +201,19 @@ def _without_cover(rows: list[dict]) -> list[dict]:
         return [r for r in rows if con.execute("SELECT 1 FROM volumes WHERE id=? AND cover_file IS NULL", (r["id"],)).fetchone()]
 
 
-def _covers(series_id: int | None = None, every: bool = False) -> None:
-    """Find missing covers, then blank dates. Reports into state["message"]."""
+def _covers(series_id: int | None = None, every: bool = False, followed: bool = False) -> None:
+    """Find missing covers, then blank dates. Reports into state["message"].
+
+    followed: only series that are updated automatically.
+    """
     with db.read() as con:
-        rows, settings = pictures.missing(con, series_id, every), repo.get_settings(con)
+        rows, settings = pictures.missing(con, series_id, every, followed), repo.get_settings(con)
     problems: dict[str, None] = {}
     unsure: set[int] = set()  # volumes some source could not be asked about
     _covers_by_isbn(rows, settings["prices_from"], problems, unsure)
     if settings["region"] == "PL":
         _covers_by_title(_without_cover(rows), problems, unsure)
-    unsure |= _top_up(500, series_id, problems, {r["id"] for r in rows})
+    unsure |= _top_up(500, series_id, problems, {r["id"] for r in rows}, followed)
     if stopping.is_set():
         return
     with db.write() as con:
@@ -263,7 +267,7 @@ def _covers_by_title(rows: list[dict], problems: dict, unsure: set) -> None:
         time.sleep(0.5)
 
 
-def _top_up(limit: int, series_id: int | None, problems: dict, wanted: set[int]) -> set[int]:
+def _top_up(limit: int, series_id: int | None, problems: dict, wanted: set[int], followed: bool) -> set[int]:
     """Fill blank release dates and covers from ISBNs. Never changes a value you entered.
 
     -> volumes that not every source could be asked about.
@@ -272,7 +276,8 @@ def _top_up(limit: int, series_id: int | None, problems: dict, wanted: set[int])
         rows = [dict(r) for r in con.execute(
             "SELECT id, isbn13, cover_file FROM volumes WHERE isbn13 IS NOT NULL "
             "AND (cover_file IS NULL OR release_date IS NULL) AND (?1 IS NULL OR series_id=?1) "
-            "ORDER BY cover_file IS NOT NULL, updated_at", (series_id,))]
+            "AND (NOT ?2 OR series_id IN (SELECT id FROM series WHERE auto_update=1)) "
+            "ORDER BY cover_file IS NOT NULL, updated_at", (series_id, followed))]
     rows = [r for r in rows if r["cover_file"] or r["id"] in wanted]
     unsure, rows = {r["id"] for r in rows[limit:]}, rows[:limit]
     state.update(phase="Covers and dates", done=0, total=len(rows))

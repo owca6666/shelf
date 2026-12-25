@@ -178,7 +178,7 @@ def preorder_cost(v: dict) -> int | None:
 def series_out(row, volume_rows, stores, where, hidden=()) -> dict:
     s = dict(row)
     s["hidden"] = [domain.format_number(n) for n in sorted(hidden)]
-    s["is_sample"] = bool(s["is_sample"])
+    s["is_sample"], s["auto_update"] = bool(s["is_sample"]), bool(s["auto_update"])
     src = json.loads(s["source"]) if s["source"] else None
     s["source"] = src and {"provider": {"wikipedia": "Wikipedia", "google": "Google Books"}.get(
                                src["provider"], "the National Library of Poland and e-ISBN"),
