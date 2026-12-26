@@ -6,6 +6,7 @@ Two public sources are combined:
 Neither is complete alone: some publishers skip the registry, and the library only lists published books.
 """
 import re
+import time
 import urllib.parse
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
@@ -21,6 +22,7 @@ DIGITAL = re.compile(r"pdf|epub|mobi|e-?book|online|elektron", re.I)
 NOVEL_TAG = re.compile(r"\(\s*(LN|light novel|powie[sś][cć])\s*\)|\blight novel\b", re.I)
 LN_PUBLISHERS = re.compile(r"\b(kotori|waneko|studio jg|fantastica|dango|yumegari|mangarden)\b")
 ONIX = "{http://ns.editeur.org/onix/3.0/reference}"
+BATCH, PAUSE = 4, 0.5  # how many books to ask the registry about at once, and the seconds to wait between requests
 
 
 def number_of(text: str) -> int | None:
@@ -169,6 +171,8 @@ def registry(title: str) -> list[dict]:
     """Everything the registry lists under this title, announced books included."""
     want, found, offset = set(fold(title).split()), [], 0
     while offset < 150:
+        if offset:
+            time.sleep(PAUSE)
         html = providers.http_text("https://e-isbn.pl/IsbnWeb/start/search.html?" + urllib.parse.urlencode(
             {"szukaj_fraza": title, "gdzie": "wszystkie", "offset": offset, "max": 50}))
         rows = []
@@ -179,8 +183,12 @@ def registry(title: str) -> list[dict]:
         if not rows or not new:
             break
         offset += len(rows)
-    with ThreadPoolExecutor(4) as pool:
-        return [b for b in pool.map(registry_book, found[:150]) if b and b["number"] is not None]
+    found, books = found[:150], []
+    with ThreadPoolExecutor(BATCH) as pool:
+        for i in range(0, len(found), BATCH):
+            time.sleep(PAUSE)
+            books += pool.map(registry_book, found[i:i + BATCH])  # waits for the whole batch
+    return [b for b in books if b and b["number"] is not None]
 
 
 # --- together -------------------------------------------------------------

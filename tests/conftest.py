@@ -26,6 +26,9 @@ def env(tmp_path, monkeypatch):
         raise OSError("offline")
     monkeypatch.setattr(providers, "http_json", offline)
     monkeypatch.setattr(providers, "http_text", offline)
+    # Never open a real browser. Windows uses the first, everything else the second.
+    monkeypatch.setattr(main.os, "startfile", offline, raising=False)
+    monkeypatch.setattr(main.webbrowser, "open", offline)
     return monkeypatch
 
 

@@ -132,6 +132,23 @@ def test_one_source_down(polish, env):
     assert r["status"] == "applied" and set(v) == {"1", "13"} and v["1"]["release_date"] is None
 
 
+def test_registry_is_asked_slowly(env):
+    isbns = [s + domain._check13(s) for s in (f"97883{n:07d}" for n in range(1, 10))]
+    events = []
+
+    def fake_text(url):
+        q = urllib.parse.parse_qs(url.split("?", 1)[1])
+        if "api.xml" in url:
+            events.append("book")
+            return onix(q["isbn"][0], "Miecz", isbns.index(q["isbn"][0]) + 1, "20260105")
+        events.append("search")
+        return "".join(f'<td><a href="/x">{i}</a></td> <td>Miecz</td>' for i in isbns) if q["offset"][0] == "0" else ""
+    env.setattr(providers, "http_text", fake_text)
+    env.setattr(poland.time, "sleep", lambda s: events.append("pause"))
+    assert [b["isbn13"] for b in poland.registry("Miecz")] == isbns  # none lost, still in order
+    assert events == ["search", "pause", "search", "pause", *["book"] * 4, "pause", *["book"] * 4, "pause", "book"]
+
+
 def test_region_switch_and_links(api):
     s = new_series(api, title="Frieren. U kresu drogi", range="1, 3")
     ok(api.patch(f"/api/volumes/{s['volumes'][0]['id']}", json={"price_paid": 899, "isbn13": "9788382571257"}))
