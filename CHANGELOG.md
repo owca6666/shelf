@@ -2,6 +2,11 @@
 
 The section for each version becomes the notes of its release.
 
+## 1.13.2
+
+- Special editions, such as "Grimoire Edition", "Deluxe" or "Omnibus", are no longer filled in automatically from the ordinary edition's volume list. **Find volumes** still offers that list, so you can choose it yourself.
+- Series that already use a list keep it. If one has the wrong edition's volumes, unlink the list on its page and delete them.
+
 ## 1.13.1
 
 - Shelf now stays under Wikipedia's limit of 10 requests a minute, which could stop English volume lists from updating. With many series, an update takes a few minutes, and **Find volumes** may wait up to a minute if you use it many times in a row.

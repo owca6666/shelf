@@ -2,7 +2,7 @@
 
 Tracker for books, manga and light novels: series, missing volumes, spending, upcoming releases, prices.
 One codebase, two versions: a **Windows 11 app** and a **Docker image** (used through Portainer).
-Repository: https://github.com/owca6666/shelf (public). State when written: **1.13.1**, 26 December 2026, 181 tests passing.
+Repository: https://github.com/owca6666/shelf (public). State when written: **1.13.2**, 26 December 2026, 186 tests passing.
 `README.md` is the user guide. This file is what you need to change the code.
 
 ## Rules from the owner
@@ -71,6 +71,7 @@ A push that keeps the same version is only tested, unless that version's release
 - **A single book** is a series with `total_volumes = 1` and `status = 'completed'` (`repo.is_single`). Anything that treats completed series specially must allow for that.
 - **What the user typed wins.** `auto_date` records a date Shelf filled in; only those may be changed. `source.seen` stops the daily check from adding back a deleted volume.
 - **Migrations** are numbered files in `app/migrations`, run in order, with a database copy made first. Never edit a released one; add the next number. `test_discover.py` rebuilds an old database, so new columns or tables on existing data must be dropped there too.
+- **Special editions** (`discover.EDITION`) have their own ISBNs and numbering, so the ordinary edition's list is only offered for them, never used automatically.
 - **`auto_update = 0`** leaves a series out of the daily update and "Update all series". Buttons on its own page still work.
 - **`hidden_releases`** is kept by series and number, because the next volume may have no record. A trigger moves it when a volume is renumbered or moved.
 - **Swiat Ksiazki returns unrelated books for ISBNs it doesn't know.** Always check with `same_book` (ISBN search) or the stricter `same_name` (title search).

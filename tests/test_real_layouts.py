@@ -136,6 +136,11 @@ def text(outline):
     ("Witch Hat Atelier", "manga", "978-1-63236-770-9"),
     ("Witch Hat Atelier Kitchen", "manga", "978-1-64-651843-2"),
     ("Oshi no Ko", "manga", "978-1-9753-6317-8"),
+    ("Witch Hat Atelier: Grimoire Edition", "manga", None),  # its own ISBNs: the ordinary list is only offered
+    ("Witch Hat Atelier: Deluxe", "manga", None),
+    ("Witch Hat Atelier (3-in-1)", "manga", None),
+    ("Witch Hat Atelier: Collector’s Box Set", "manga", None),
+    ("Witch Hat Atelier: A Tale of Magic", "manga", "978-1-63236-770-9"),  # an ordinary subtitle still matches
 ])
 def test_real_layouts(env, title, media, isbn):
     wiki_ = discover.WIKIPEDIA

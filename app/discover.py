@@ -24,8 +24,12 @@ def _related(title: str, page: str) -> bool:
     return bool(n) and a[:n] == b[:n]
 
 
+# These have their own volumes and ISBNs, and are often numbered differently from the ordinary books.
+EDITION = re.compile(r"\b(?:edition|deluxe|omnibus|collector'?s|box ?set|(?:\d|two|three)-in-(?:1|one))\b", re.I)
+
+
 def score(title: str, group: wiki.Group) -> int:
-    """3 = the same name, 2 = the same name without its subtitle, 0 = something else."""
+    """3 = the same name, 2 = the same name without its subtitle, 1 = perhaps another edition: offer it only, 0 = something else."""
     head, sub = variants(title)
     full, base, name = fold(re.sub(r"\((light novel|manga|novel)\)", "", title, flags=re.I)), \
         fold(wiki.base_title(group.page)), fold(group.name)
@@ -33,6 +37,8 @@ def score(title: str, group: wiki.Group) -> int:
         return 3 if full in (name, f"{base} {name}") else 0
     if full == base:
         return 3
+    if EDITION.search(sub.replace("’", "'")):
+        return 1 if fold(head) == base else 0
     # 'Series: Year 4' must not quietly match 'Series', so a subtitle with a number never counts.
     return 2 if fold(head) == base and not re.search(r"\d", sub) else 0
 
