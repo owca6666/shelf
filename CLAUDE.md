@@ -2,7 +2,7 @@
 
 Tracker for books, manga and light novels: series, missing volumes, spending, upcoming releases, prices.
 One codebase, two versions: a **Windows 11 app** and a **Docker image** (used through Portainer).
-Repository: https://github.com/owca6666/shelf (public). State when written: **1.13.0**, 26 December 2026, 175 tests passing.
+Repository: https://github.com/owca6666/shelf (public). State when written: **1.13.1**, 26 December 2026, 181 tests passing.
 `README.md` is the user guide. This file is what you need to change the code.
 
 ## Rules from the owner
@@ -94,6 +94,7 @@ Checked in December 2026; check again before relying on it:
 - **TaniaKsiazka, Bonito, Blackwell's:** their rules keep automated tools out of search. Links only.
 - **Empik, Gildia, Tantis:** showed bot checks. Links only.
 - **e-ISBN:** use only its documented API (`api.xml`, no login), by ISBN or by a publisher's ISBN `prefix`. Its website search answers programs with "400 zapytanie należy wykonać ze strony": don't work around that. Some publishers register books months ahead (J.P. Fantastica), others only at release (Studio JG).
+- **Wikipedia:** 10 requests a minute without contact details in the User-Agent, 200 with them. Shelf gives none, so `discover.Wikipedia.pace` keeps it to 9, and the daily update to 6. A contact address would be public to Wikipedia: ask the owner first.
 - **Google Books:** gives no quota without a key, so it is skipped when there is none.
 
 ## Not verified yet

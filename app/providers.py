@@ -12,6 +12,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections import deque
 from datetime import datetime
 
 import certifi
@@ -25,8 +26,35 @@ TLS = ssl.create_default_context()
 TLS.load_verify_locations(certifi.where())
 
 
+stopping = threading.Event()  # set when the app is closing, so nothing waits any longer
+
+
 class Unavailable(Exception):
     pass
+
+
+class Pace:
+    """Keeps a source under its limit of requests a minute. The daily update leaves some for you."""
+
+    def __init__(self, most: int, for_updates: int):
+        self.most, self.for_updates = most, for_updates
+        self.updating = threading.local()  # .on is set in the thread that runs the daily update
+        self._lock = threading.Lock()
+        self.asked: deque[float] = deque()
+
+    def wait(self) -> None:
+        limit = self.for_updates if getattr(self.updating, "on", False) else self.most
+        while not stopping.is_set():
+            with self._lock:
+                now = time.monotonic()
+                while self.asked and now - self.asked[0] >= 61:
+                    self.asked.popleft()
+                if len(self.asked) < limit:
+                    self.asked.append(now)
+                    return
+                pause = 61 - (now - self.asked[-limit])
+            stopping.wait(pause)
+        raise Unavailable("Shelf is closing")
 
 
 def http_json(url: str, body: dict | None = None, headers: dict | None = None):
@@ -138,9 +166,18 @@ class OpenLibrary(Provider):
 class AniList(Provider):
     name = "AniList"
     QUERY = """query($q:String){Page(perPage:6){media(search:$q,type:MANGA){format status volumes
-      title{english romaji} synonyms coverImage{large} staff(perPage:6){edges{role node{name{full}}}}}}}"""
-    WRITER = re.compile(r"(Original (Story|Creator)|Story & Art|Story|Art)$", re.I)
+      title{english romaji} synonyms coverImage{large} staff(perPage:12,sort:RELEVANCE){edges{role node{name{full}}}}}}}"""
+    STORY = re.compile(r"(Original (Story|Creator)|Story & Art|Story)$", re.I)
+    ART = re.compile(r"Art$", re.I)
     STATUS = {"FINISHED": "completed", "HIATUS": "hiatus", "CANCELLED": "completed"}
+
+    def author(self, media: dict) -> str:
+        """Who wrote it and, for manga, who drew it. A light novel's illustrator is not its author."""
+        credits = [(re.sub(r"\s*\(.*", "", e.get("role") or ""), e["node"]["name"]["full"])  # "Story (vols 1-5)"
+                   for e in (media.get("staff") or {}).get("edges") or []]
+        story = [name for role, name in credits if self.STORY.match(role)]
+        art = [name for role, name in credits if self.ART.match(role)] if media["format"] != "NOVEL" else []
+        return ", ".join(dict.fromkeys(story + art))
 
     def series(self, query):
         data = http_json("https://graphql.anilist.co", {"query": self.QUERY, "variables": {"q": query}})
@@ -149,8 +186,7 @@ class AniList(Provider):
             "media_type": "light_novel" if m["format"] == "NOVEL" else "manga",
             "status": self.STATUS.get(m["status"], "ongoing"),
             "total_volumes": m["volumes"],
-            "author": ", ".join(dict.fromkeys(e["node"]["name"]["full"] for e in (m.get("staff") or {}).get("edges") or []
-                                              if self.WRITER.match(e.get("role") or ""))),
+            "author": self.author(m),
             "names": [n for n in (m["title"]["english"], m["title"]["romaji"], *(m.get("synonyms") or [])) if n],
             "cover_url": (m.get("coverImage") or {}).get("large"),
             "source": self.name,

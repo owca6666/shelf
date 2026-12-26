@@ -153,3 +153,14 @@ def test_author_is_filled_in(api, env):
     assert ok(api.get(f"/api/series/{b['id']}"))["author"] == "Me"
     assert ok(api.get("/api/lookup/series?q=frieren"))["results"][1]["author"] == "Kanehito Yamada, Tsukasa Abe"
     assert config.VERSION
+
+
+def test_an_illustrator_is_not_the_author():
+    def author(kind, *credits):
+        return providers.ANILIST.author({"format": kind, "staff": {"edges": [{"role": r, "node": {"name": {"full": n}}} for r, n in credits]}})
+    assert author("NOVEL", ("Illustration", "Shirabi"), ("Story", "Asato Asato")) == "Asato Asato"
+    assert author("NOVEL", ("Art", "Shirabi"), ("Story (vols 1-5)", "Asato Asato")) == "Asato Asato"
+    assert author("NOVEL", ("Art", "Shirabi")) == ""  # better empty than wrong
+    assert author("MANGA", ("Art", "Tsukasa Abe"), ("Story", "Kanehito Yamada")) == "Kanehito Yamada, Tsukasa Abe"
+    assert author("MANGA", ("Original Story", "Asato Asato"), ("Story & Art", "Motoki Yoshihara"), ("Character Design", "Shirabi"),
+                  ("Touch-up Art & Lettering (English)", "Someone")) == "Asato Asato, Motoki Yoshihara"

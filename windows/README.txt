@@ -19,6 +19,8 @@ USING IT
 - An announced Polish book appears if its publisher has registered it with
   e-ISBN. Otherwise you can add it yourself, with its release date.
 - The first search for a Polish publisher can take up to a minute.
+- Updating English series can take a few minutes, because Wikipedia limits how
+  often Shelf may ask.
 - Shops and currency are set to Poland. Change this in Settings > Where you buy.
 - Shelf is only reachable from this computer, so it has no password.
 

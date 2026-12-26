@@ -93,7 +93,7 @@ Everything is in `/app/data`: `shelf.db`, `covers/`, `backups/` and `session.key
 When you add a series, Shelf looks for its volume list and brings in every volume with its ISBN and release date. Ones you don't own go on your wishlist. For series you already have, use **Find volumes** on the series page, or **Settings > Update all series**.
 
 - **With Poland chosen:** the National Library of Poland, and the publisher's list from the e-ISBN registry, which adds exact release dates and newer books. An announced book appears if its publisher has registered it; otherwise you can add it yourself. The first search for a publisher can take up to a minute. Very large publishers' lists are left out. English lists are offered for you to choose.
-- **With the United Kingdom chosen:** Wikipedia's volume lists. Dates are often the US release, and UK shops can differ.
+- **With the United Kingdom chosen:** Wikipedia's volume lists. Dates are often the US release, and UK shops can differ. Wikipedia limits how often Shelf may ask, so an update can take a few minutes.
 - **When it isn't sure,** it shows the options and lets you choose.
 - **Once a day** it checks manga, light novels and any list you linked. Turn this off in Settings, or for one series with **Edit > Update automatically**. That also leaves it out of **Update all series**, but not of the buttons on its own page.
 - **Your entries win.** A date or ISBN you typed is never changed, and a volume you deleted is not added back by the daily check.

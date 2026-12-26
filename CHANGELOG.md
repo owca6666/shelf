@@ -2,6 +2,11 @@
 
 The section for each version becomes the notes of its release.
 
+## 1.13.1
+
+- Shelf now stays under Wikipedia's limit of 10 requests a minute, which could stop English volume lists from updating. With many series, an update takes a few minutes, and **Find volumes** may wait up to a minute if you use it many times in a row.
+- A light novel's illustrator is no longer filled in as its author. Authors already saved stay as they are; correct them with **Edit**.
+
 ## 1.13.0
 
 - Finds more Polish volumes: books the National Library of Poland doesn't list yet, including announced ones if the publisher has registered them. Shelf uses the ISBNs in a series to find its publisher, then looks for the series in that publisher's list from e-ISBN, Poland's ISBN registry.

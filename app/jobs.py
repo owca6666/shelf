@@ -11,7 +11,7 @@ from . import covers, db, discover, pictures, prices, providers, repo
 log = logging.getLogger("shelf.jobs")
 _lock = threading.Lock()
 _waiting: set[int] = set()  # series added while a lookup was already running
-stopping = threading.Event()  # set when the app is closing, so long lookups give up at once
+stopping = providers.stopping  # set when the app is closing, so long lookups give up at once
 state = {"running": False, "done": 0, "total": 0, "updated": 0, "phase": "", "message": "", "missing": 0}
 
 
@@ -76,7 +76,11 @@ def update_all(every: bool = False) -> None:
         return
     try:
         state.update(running=True, done=0, total=0, updated=0, message="")
-        changes, unsure, problem = _sync_all()
+        discover.WIKIPEDIA.pace.updating.on = True
+        try:
+            changes, unsure, problem = _sync_all()
+        finally:
+            discover.WIKIPEDIA.pace.updating.on = False
         parts = [f"{changes} volume details added or updated" if changes else "Volume lists are up to date"]
         if problem:
             parts = [f"{changes} volume details updated", problem]

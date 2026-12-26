@@ -17,6 +17,8 @@ def env(tmp_path, monkeypatch):
     for key, value in (("region", "GB"), ("currency", "GBP"), ("amazon_domain", "amazon.co.uk")):
         monkeypatch.setitem(repo.DEFAULT_SETTINGS, key, value)
     monkeypatch.setattr(providers.time, "sleep", lambda s: None)
+    monkeypatch.setattr(discover.WIKIPEDIA, "pace", providers.Pace(10_000, 10_000))  # no waiting
+    providers.stopping.clear()  # the test before this one closed the app
     pictures.YATTA._rest_until = 0
     auth._failures.clear()
     for p in [*providers.PROVIDERS, discover.WIKIPEDIA, discover.GOOGLE, poland.LIBRARY, poland.REGISTRY, books.OPEN_LIBRARY, books.GOOGLE, prices.SOURCE]:

@@ -40,8 +40,11 @@ def score(title: str, group: wiki.Group) -> int:
 class Wikipedia(providers.Provider):
     name = "Wikipedia"
     API = "https://en.wikipedia.org/w/api.php?"
+    # Wikipedia allows 10 requests a minute from a program that gives no contact address.
+    pace = providers.Pace(most=9, for_updates=6)
 
     def _get(self, **q):
+        self.pace.wait()
         return providers.http_json(self.API + urllib.parse.urlencode({"format": "json", "formatversion": 2, **q}))
 
     def pages(self, titles: list[str]) -> dict[str, str]:
