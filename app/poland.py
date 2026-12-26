@@ -2,8 +2,9 @@
 
 Two public sources are combined:
   * data.bn.org.pl  - National Library of Poland catalogue. Says manga or novel and gives cover prices.
-  * e-isbn.pl       - Poland's ISBN registry. Exact dates, and books announced but not yet out.
-Neither is complete alone: some publishers skip the registry, and the library only lists published books.
+  * e-isbn.pl       - Poland's ISBN registry. Exact dates, asked for by ISBN through its public API.
+The registry's search by title is for people using its website and refuses programs, so the library decides which
+volumes there are. Books that are only announced appear once the library lists them.
 """
 import re
 import time
@@ -22,7 +23,7 @@ DIGITAL = re.compile(r"pdf|epub|mobi|e-?book|online|elektron", re.I)
 NOVEL_TAG = re.compile(r"\(\s*(LN|light novel|powie[sś][cć])\s*\)|\blight novel\b", re.I)
 LN_PUBLISHERS = re.compile(r"\b(kotori|waneko|studio jg|fantastica|dango|yumegari|mangarden)\b")
 ONIX = "{http://ns.editeur.org/onix/3.0/reference}"
-BATCH, PAUSE = 4, 0.5  # how many books to ask the registry about at once, and the seconds to wait between requests
+BATCH, PAUSE, MOST = 4, 0.5, 150  # the registry: books asked about at once, seconds before each batch, books per search
 
 
 def number_of(text: str) -> int | None:
@@ -158,70 +159,36 @@ def read_onix(text: str) -> dict | None:
     isbn = next((v for v in (polish_isbn(e.text) for e in product.iter(f"{ONIX}IDValue")) if v), None)
     if not isbn:
         return None
-    return {"isbn13": isbn, "name": tidy(title), "novel": bool(NOVEL_TAG.search(title)), "release_date": when,
-            "number": number_of(product.findtext(f".//{ONIX}PartNumber") or ""),
-            "special": form == "BB" or bool(SPECIAL.search(title))}
+    return {"isbn13": isbn, "name": tidy(title), "release_date": when,
+            "number": number_of(product.findtext(f".//{ONIX}PartNumber") or "")}
 
 
 def registry_book(isbn: str) -> dict | None:
     return read_onix(providers.http_text("https://e-isbn.pl/IsbnWeb/api.xml?isbn=" + isbn))
 
 
-def registry(title: str) -> list[dict]:
-    """Everything the registry lists under this title, announced books included."""
-    want, found, offset = set(fold(title).split()), [], 0
-    while offset < 150:
-        if offset:
-            time.sleep(PAUSE)
-        html = providers.http_text("https://e-isbn.pl/IsbnWeb/start/search.html?" + urllib.parse.urlencode(
-            {"szukaj_fraza": title, "gdzie": "wszystkie", "offset": offset, "max": 50}))
-        rows = []
-        for m in re.finditer(r">\s*(97[89][-\d]{10,14})\s*</a>\s*</td>\s*<td[^>]*>(.*?)</td>", html, re.S):
-            rows.append((polish_isbn(m[1]), fold(re.sub(r"<[^>]+>", " ", m[2]))))
-        new = [i for i, text in rows if i and i not in found and want <= set(text.split())]
-        found += new
-        if not rows or not new:
-            break
-        offset += len(rows)
-    found, books = found[:150], []
-    with ThreadPoolExecutor(BATCH) as pool:
-        for i in range(0, len(found), BATCH):
-            time.sleep(PAUSE)
-            books += pool.map(registry_book, found[i:i + BATCH])  # waits for the whole batch
-    return [b for b in books if b and b["number"] is not None]
+def registry_dates(isbns: list[str]) -> dict[str, str | None]:
+    """Exact release dates, a few books at a time. Stops at the first problem and keeps what it has."""
+    out, isbns = {}, list(dict.fromkeys(isbns))[:MOST]
+    for i in range(0, len(isbns), BATCH):
+        time.sleep(PAUSE)
+        try:
+            out |= {b["isbn13"]: b["release_date"] for b in REGISTRY.call("rows", isbns[i:i + BATCH])}
+        except providers.Unavailable:
+            break  # the volumes are still worth having without dates
+    return out
 
 
 # --- together -------------------------------------------------------------
-def combine(bibs: list[dict], books: list[dict]) -> list[dict]:
+def combine(bibs: list[dict], dates: dict[str, str | None]) -> list[dict]:
     """-> [{name, head, media, volumes: {number: {isbn13, release_date, rrp, currency}}}]"""
-    dates = {b["isbn13"]: b["release_date"] for b in books}
     groups: dict[tuple, dict] = {}
-
-    def add(name, head, media, r, when):
-        g = groups.setdefault((fold(name), media), {"name": name, "head": head, "media": media, "author": "", "publisher": "", "rows": {}})
+    for r in bibs:
+        g = groups.setdefault((fold(r["name"]), r["media"]), {"name": r["name"], "head": r["head"], "media": r["media"],
+                                                              "author": "", "publisher": "", "rows": {}})
         g["author"] = g["author"] or r.get("author", "")
         g["publisher"] = r.get("publisher") or g["publisher"]
-        g["rows"].setdefault(r["number"], []).append({**r, "release_date": when})
-
-    for r in bibs:
-        add(r["name"], r["head"], r["media"], r, dates.get(r["isbn13"]))
-
-    known = {r["isbn13"]: r["media"] for r in bibs}
-    by_name: dict[tuple, list[dict]] = {}
-    for b in books:
-        by_name.setdefault((fold(b["name"]), b["novel"]), []).append(b)
-    for (key, novel), rows in by_name.items():
-        named = {m for n, m in groups if n == key}
-        media = {known[b["isbn13"]] for b in rows if b["isbn13"] in known} or named
-        if novel:
-            media = {"light_novel"}
-        if len(media) > 1:
-            continue  # the same title as manga and novel: cannot tell which the extra volumes are
-        for b in rows:
-            if b["isbn13"] not in known:
-                name = b["name"]
-                head = re.split(r"[.:]\s|\s[-–]\s|-\s", name, maxsplit=1)[0].strip()
-                add(name, head, next(iter(media), None), {**b, "rrp": None}, b["release_date"])
+        g["rows"].setdefault(r["number"], []).append({**r, "release_date": dates.get(r["isbn13"])})
 
     out = []
     for g in groups.values():
@@ -237,22 +204,9 @@ def combine(bibs: list[dict], books: list[dict]) -> list[dict]:
 
 
 def search(title: str) -> list[dict]:
-    """Raises providers.Unavailable only when both sources fail."""
-    bibs = books = None
-    problem = None
-    for source, query in ((LIBRARY, title), (REGISTRY, title)):
-        try:
-            got = source.call("rows", query)
-        except providers.Unavailable as e:
-            problem = e
-            continue
-        if source is LIBRARY:
-            bibs = got
-        else:
-            books = got
-    if bibs is None and books is None:
-        raise problem
-    return combine(bibs or [], books or [])
+    """Raises providers.Unavailable when the library cannot be asked. Without the registry, only dates are missing."""
+    bibs, want = LIBRARY.call("rows", title), set(fold(title).split())
+    return combine(bibs, registry_dates([r["isbn13"] for r in bibs if want <= set(fold(r["name"]).split())]))
 
 
 class Library(providers.Provider):
@@ -270,8 +224,9 @@ class Library(providers.Provider):
 class Registry(providers.Provider):
     name = "e-ISBN"
 
-    def rows(self, title):
-        return registry(title)
+    def rows(self, isbns):
+        with ThreadPoolExecutor(BATCH) as pool:
+            return [b for b in pool.map(registry_book, isbns) if b]
 
     def isbn(self, isbn):
         if not isbn.startswith("97883"):

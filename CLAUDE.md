@@ -2,7 +2,7 @@
 
 Tracker for books, manga and light novels: series, missing volumes, spending, upcoming releases, prices.
 One codebase, two versions: a **Windows 11 app** and a **Docker image** (used through Portainer).
-Repository: https://github.com/owca6666/shelf (public). State when written: **1.12.0**, 26 December 2026, 163 tests passing.
+Repository: https://github.com/owca6666/shelf (public). State when written: **1.12.1**, 26 December 2026, 169 tests passing.
 `README.md` is the user guide. This file is what you need to change the code.
 
 ## Rules from the owner
@@ -40,7 +40,7 @@ A push that keeps the same version is only tested, unless that version's release
 
 ## How it is built
 
-**Backend** (`app/`): Python, Starlette, uvicorn, pydantic and plain `sqlite3` (WAL). No ORM, and outside requests use `urllib`.
+**Backend** (`app/`): Python, Starlette, uvicorn, pydantic, certifi and plain `sqlite3` (WAL). No ORM. Outside requests use `urllib` with `providers.TLS`, because Python on Windows may lack a site's root certificate.
 
 | File | Holds |
 |---|---|
@@ -92,6 +92,7 @@ Checked in December 2026; check again before relying on it:
 - **Amazon:** not used. Its conditions rule out scraping, and its API needs an affiliate account with recent sales.
 - **TaniaKsiazka, Bonito, Blackwell's:** their rules keep automated tools out of search. Links only.
 - **Empik, Gildia, Tantis:** showed bot checks. Links only.
+- **e-ISBN:** use only its documented API (`api.xml`, no login), by ISBN. Its website search answers programs with "400 zapytanie należy wykonać ze strony": don't work around that. Announced books can't be found by title for this reason. The API also takes a publisher's ISBN `prefix`, which Shelf doesn't use.
 - **Google Books:** gives no quota without a key, so it is skipped when there is none.
 
 ## Not verified yet

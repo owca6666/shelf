@@ -10,7 +10,7 @@ import urllib.request
 from urllib.parse import urlsplit
 
 from . import config
-from .providers import UA
+from .providers import TLS, UA
 
 NAME = re.compile(r"^[0-9a-f]{32}\.(jpg|png|webp|gif)$")
 TYPES = {"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp", "gif": "image/gif"}
@@ -65,7 +65,7 @@ class _CheckedRedirects(urllib.request.HTTPRedirectHandler):
 
 def fetch(url: str) -> str:
     _require_public(url)
-    opener = urllib.request.build_opener(_CheckedRedirects)
+    opener = urllib.request.build_opener(_CheckedRedirects, urllib.request.HTTPSHandler(context=TLS))
     for last in (False, True):
         try:
             with opener.open(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=15) as r:

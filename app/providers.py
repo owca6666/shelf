@@ -6,6 +6,7 @@ unavailable; callers always get a normal (possibly empty) answer.
 """
 import json
 import re
+import ssl
 import threading
 import time
 import urllib.error
@@ -13,10 +14,15 @@ import urllib.parse
 import urllib.request
 from datetime import datetime
 
+import certifi
+
 from . import config
 
 UA = f"Shelf/{config.VERSION} (self-hosted book tracker)"
 TIMEOUT = 15
+# Windows stores some root certificates only once another program has needed them, and Python then refuses the site.
+TLS = ssl.create_default_context()
+TLS.load_verify_locations(certifi.where())
 
 
 class Unavailable(Exception):
@@ -28,13 +34,13 @@ def http_json(url: str, body: dict | None = None, headers: dict | None = None):
     if body is not None:
         req.data = json.dumps(body).encode()
         req.add_header("Content-Type", "application/json")
-    with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+    with urllib.request.urlopen(req, timeout=TIMEOUT, context=TLS) as r:
         return json.loads(r.read(16_000_000))
 
 
 def http_text(url: str) -> str:
     req = urllib.request.Request(url, headers={"User-Agent": UA})
-    with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+    with urllib.request.urlopen(req, timeout=TIMEOUT, context=TLS) as r:
         return r.read(16_000_000).decode("utf-8", "replace")
 
 

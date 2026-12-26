@@ -1,4 +1,6 @@
 """Record shapes copied from data.bn.org.pl and e-isbn.pl on 24 December 2026."""
+import ssl
+import urllib.error
 import urllib.parse
 
 import pytest
@@ -69,14 +71,9 @@ def polish(api, env):
         raise OSError
 
     def fake_text(url):
-        q = urllib.parse.parse_qs(url.split("?", 1)[1])
-        if "api.xml" in url:
-            return onix(q["isbn"][0], *BOOKS[q["isbn"][0]]) if q["isbn"][0] in BOOKS else NONE
-        if q["offset"][0] != "0":
-            return "<html></html>"
-        want = words(url, "szukaj_fraza")
-        return "".join(f'<td class="vam"><a href="/x?record_id=1">{i[:3]}-{i[3:5]}-{i[5:12]}-{i[12]}</a>\n </td> <td class="vam"><a href="/x">\n Autor<br> {b[0]} <br> Książka </a> </td>'
-                       for i, b in BOOKS.items() if set(want) & set(poland.fold(b[0]).split()))
+        assert url.startswith("https://e-isbn.pl/IsbnWeb/api.xml?isbn=")  # its website search refuses programs
+        isbn = url.rpartition("=")[2]
+        return onix(isbn, *BOOKS[isbn]) if isbn in BOOKS else NONE
     env.setattr(providers, "http_json", fake_json)
     env.setattr(providers, "http_text", fake_text)
     env.setattr(jobs, "top_up_covers", lambda *a: None)
@@ -100,7 +97,7 @@ def test_polish_prices():
 @pytest.mark.parametrize("title", ["Frieren", "Frieren. U kresu drogi", "Frieren: U kresu drogi", "frieren - u kresu drogi"])
 def test_frieren(polish, title):
     r, v = auto(polish, title, "manga")
-    assert r["status"] == "applied" and set(v) == {"1", "7", "13"}
+    assert r["status"] == "applied" and set(v) == {"1", "13"}  # 7 is only in the registry, which cannot be searched by title
     assert v["1"]["isbn13"] == "9788382571257" and v["1"]["release_date"] == "2023-04-24"
     assert v["1"]["rrp"] == 3499 and v["1"]["currency"] == "PLN" and v["1"]["status"] == "wishlist"
 
@@ -110,8 +107,7 @@ def test_main_series_and_spin_off_stay_apart(polish):
     assert r["status"] == "applied" and set(v) == {"14"} and v["14"]["isbn13"] == "9788374714143"
     assert v["14"]["release_date"] is None  # 30 December only means "some time in 2017"
     r, v = auto(polish, "Atak Tytanów: Before the Fall", "manga")
-    assert set(v) == {"6", "9"} and v["6"]["rrp"] == 6300
-    assert [x["number"] for x in ok(polish.get("/api/upcoming"))["dated"]] == ["9"]  # announced, not yet published
+    assert set(v) == {"6"} and v["6"]["rrp"] == 6300 and v["6"]["release_date"] == "2026-03-09"
     assert auto(polish, "Atak tytanów: Lost Girls", "manga")[0]["status"] == "choose"
 
 
@@ -120,7 +116,7 @@ def test_editions_and_media(polish):
     assert auto(polish, "Spy x Family", "manga")[1]["2"]["isbn13"] == "9788380968349"
     assert auto(polish, "Sword Art Online Progressive", "light_novel")[1]["1"]["rrp"] == 2990
     r, v = auto(polish, "Re:Zero", "light_novel")
-    assert r["status"] == "applied" and set(v) == {"4", "5"}
+    assert r["status"] == "applied" and set(v) == {"4"} and v["4"]["release_date"] == "2017-10-09"
     assert auto(polish, "Overlord", "light_novel")[0]["status"] == "choose"  # only the manga is there
 
 
@@ -132,21 +128,50 @@ def test_one_source_down(polish, env):
     assert r["status"] == "applied" and set(v) == {"1", "13"} and v["1"]["release_date"] is None
 
 
-def test_registry_is_asked_slowly(env):
-    isbns = [s + domain._check13(s) for s in (f"97883{n:07d}" for n in range(1, 10))]
+def asked(env, answer):
+    """Record what the registry is sent. -> events"""
     events = []
 
     def fake_text(url):
-        q = urllib.parse.parse_qs(url.split("?", 1)[1])
-        if "api.xml" in url:
-            events.append("book")
-            return onix(q["isbn"][0], "Miecz", isbns.index(q["isbn"][0]) + 1, "20260105")
-        events.append("search")
-        return "".join(f'<td><a href="/x">{i}</a></td> <td>Miecz</td>' for i in isbns) if q["offset"][0] == "0" else ""
+        events.append("book")
+        return answer(url.rpartition("=")[2], len(events))
     env.setattr(providers, "http_text", fake_text)
     env.setattr(poland.time, "sleep", lambda s: events.append("pause"))
-    assert [b["isbn13"] for b in poland.registry("Miecz")] == isbns  # none lost, still in order
-    assert events == ["search", "pause", "search", "pause", *["book"] * 4, "pause", *["book"] * 4, "pause", "book"]
+    return events
+
+
+ISBNS = [s + domain._check13(s) for s in (f"97883{n:07d}" for n in range(1, 201))]
+
+
+def test_registry_is_asked_slowly(env):
+    events = asked(env, lambda isbn, n: onix(isbn, "Miecz", "1", "20260105"))
+    assert poland.registry_dates([*ISBNS[:9], ISBNS[0]]) == dict.fromkeys(ISBNS[:9], "2026-01-05")
+    assert events == ["pause", *["book"] * 4, "pause", *["book"] * 4, "pause", "book"]
+    events.clear()
+    assert len(poland.registry_dates(ISBNS)) == events.count("book") == poland.MOST
+
+
+def test_registry_trouble_keeps_the_dates_found(env):
+    def answer(isbn, n):
+        if isbn in ISBNS[4:]:
+            raise urllib.error.HTTPError("", 400, "", None, None)
+        return onix(isbn, "Miecz", "1", "20260105")
+    events = asked(env, answer)
+    assert set(poland.registry_dates(ISBNS[:20])) == set(ISBNS[:4])
+    assert events.count("pause") == 2  # it stops asking
+
+
+def test_only_matching_books_are_asked_about(env):
+    env.setattr(poland.LIBRARY, "rows", lambda title: [r for r in map(poland.read_bib, BIBS) if r and r["number"] is not None])
+    events = asked(env, lambda isbn, n: NONE)
+    poland.search("Zapiski zielarki")
+    assert events == ["pause", "book"]
+
+
+def test_certificates_do_not_depend_on_the_computer():
+    subjects = [str(c["subject"]) for c in providers.TLS.get_ca_certs()]
+    assert any("Certum Trusted Root CA" in s for s in subjects)  # used by e-isbn.pl
+    assert providers.TLS.check_hostname and providers.TLS.verify_mode == ssl.CERT_REQUIRED
 
 
 def test_region_switch_and_links(api):

@@ -16,6 +16,8 @@ USING IT
 - Links to shops open in your default browser.
 - It looks for new volumes, dates and covers, and makes a backup, the first
   time you open it each day.
+- An announced Polish book appears once the National Library of Poland lists
+  it. Until then you can add it yourself, with its release date.
 - Shops and currency are set to Poland. Change this in Settings > Where you buy.
 - Shelf is only reachable from this computer, so it has no password.
 
