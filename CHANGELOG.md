@@ -2,6 +2,12 @@
 
 The section for each version becomes the notes of its release.
 
+## 1.13.0
+
+- Finds more Polish volumes: books the National Library of Poland doesn't list yet, including announced ones if the publisher has registered them. Shelf uses the ISBNs in a series to find its publisher, then looks for the series in that publisher's list from e-ISBN, Poland's ISBN registry.
+- The first search for a publisher can take up to a minute. The list is then saved, and Shelf asks only for changes, at most once a day.
+- Some publishers register books only when they come out, so their announced books still have to be added by hand. Very large publishers are left out.
+
 ## 1.12.1
 
 - Exact release dates for Polish books work again. e-ISBN, Poland's ISBN registry, no longer lets programs search it by title, so Shelf now takes the volumes from the National Library of Poland and asks e-ISBN about each ISBN.

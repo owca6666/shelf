@@ -2,7 +2,7 @@
 
 Tracker for books, manga and light novels: series, missing volumes, spending, upcoming releases, prices.
 One codebase, two versions: a **Windows 11 app** and a **Docker image** (used through Portainer).
-Repository: https://github.com/owca6666/shelf (public). State when written: **1.12.1**, 26 December 2026, 169 tests passing.
+Repository: https://github.com/owca6666/shelf (public). State when written: **1.13.0**, 26 December 2026, 175 tests passing.
 `README.md` is the user guide. This file is what you need to change the code.
 
 ## Rules from the owner
@@ -75,6 +75,7 @@ A push that keeps the same version is only tested, unless that version's release
 - **`hidden_releases`** is kept by series and number, because the next volume may have no record. A trigger moves it when a volume is renumbered or moved.
 - **Swiat Ksiazki returns unrelated books for ISBNs it doesn't know.** Always check with `same_book` (ISBN search) or the stricter `same_name` (title search).
 - **Yatta** marks light novels "(LN)" when a manga shares the name. `from_yatta` handles this so the wrong cover isn't used.
+- **Publishers' lists** from e-ISBN are saved in `registry_blocks` and `registry_books` (`poland.publisher_lists`). A list is read in full at first and every 30 days, otherwise only changes, at most once a day, and one full read per search. Blocks of 10,000 books or more are skipped. The registry doesn't say manga or novel, so never add its books to a light novel without asking.
 - **UK shops** are asked only about ISBNs that don't start with 97883, using a cookie that keeps prices in pounds.
 - **Covers and prices use the same shop search.** `_covers_by_isbn` must keep only the picture, or rule 3 is broken.
 - **One failing source must not stop the rest.** `lookup_isbn` reports `answered`; a book is marked `cover_checked` only if every source could be asked.
@@ -85,14 +86,14 @@ A push that keeps the same version is only tested, unless that version's release
 
 ## Outside sites
 
-Ask slowly, in small batches, and send only an ISBN, title or author. For example, e-ISBN is asked about four books at a time with a pause between (`BATCH` and `PAUSE` in `poland.py`). A new source must allow automated access in its `robots.txt` and terms, and need no login or way around a block.
+Ask slowly, in small batches, and send only an ISBN (or its publisher part), title or author. For example, e-ISBN is asked about four books at a time with a pause between (`BATCH` and `PAUSE` in `poland.py`). A new source must allow automated access in its `robots.txt` and terms, and need no login or way around a block.
 
 Checked in December 2026; check again before relying on it:
 
 - **Amazon:** not used. Its conditions rule out scraping, and its API needs an affiliate account with recent sales.
 - **TaniaKsiazka, Bonito, Blackwell's:** their rules keep automated tools out of search. Links only.
 - **Empik, Gildia, Tantis:** showed bot checks. Links only.
-- **e-ISBN:** use only its documented API (`api.xml`, no login), by ISBN. Its website search answers programs with "400 zapytanie należy wykonać ze strony": don't work around that. Announced books can't be found by title for this reason. The API also takes a publisher's ISBN `prefix`, which Shelf doesn't use.
+- **e-ISBN:** use only its documented API (`api.xml`, no login), by ISBN or by a publisher's ISBN `prefix`. Its website search answers programs with "400 zapytanie należy wykonać ze strony": don't work around that. Some publishers register books months ahead (J.P. Fantastica), others only at release (Studio JG).
 - **Google Books:** gives no quota without a key, so it is skipped when there is none.
 
 ## Not verified yet

@@ -178,6 +178,8 @@ def test_upgrade_from_1_0(env, tmp_path):
     with db.write() as con:
         con.execute("DROP TRIGGER hidden_follows_volume")
         con.execute("DROP TABLE hidden_releases")
+        con.execute("DROP TABLE registry_books")
+        con.execute("DROP TABLE registry_blocks")
         con.execute("ALTER TABLE series DROP COLUMN source")
         con.execute("ALTER TABLE series DROP COLUMN auto_update")
         for col in ("auto_date", "shop_price", "shop_currency", "shop_name", "shop_url", "shop_stock", "shop_checked", "cover_checked"):

@@ -21,15 +21,15 @@ def sync_series(series_id: int, title: str, media: str, source: dict | None) -> 
     -> {"status": "applied" | "choose" | "none", ...}
     """
     discover.fill_author(series_id, title, media)
+    with db.read() as con:
+        region, isbns = repo.get_settings(con)["region"], repo.isbns_of(con, series_id)
     if source:
-        found = discover.reload(source)
+        found = discover.reload(source, isbns)
         if not found:
             return {"status": "none", "problems": ["Its volume list has moved. Use Find volumes to link it again."]}
         with db.write() as con:
-            return {"status": "applied", "report": discover.apply(con, series_id, found, source, add_all=False)}
-    with db.read() as con:
-        region = repo.get_settings(con)["region"]
-    candidates, problems = discover.find(title, media, region, auto=True)
+            return {"status": "applied", "report": discover.apply(con, series_id, found, {**source, "media": found["media"]}, add_all=False)}
+    candidates, problems = discover.find(title, media, region, auto=True, isbns=isbns)
     if candidates and candidates[0].get("best"):
         c = candidates[0]
         with db.write() as con:

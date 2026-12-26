@@ -309,6 +309,12 @@ def save_volume(con, data: dict, vid: int | None = None) -> int:
                        "is already in this series") from None
 
 
+def isbns_of(con, sid: int) -> list[str]:
+    """Newest volume first."""
+    return [r[0] for r in con.execute(
+        "SELECT isbn13 FROM volumes WHERE series_id=? AND isbn13 IS NOT NULL ORDER BY number_milli DESC", (sid,))]
+
+
 def find_volume(con, sid: int, milli: int, fmt: str):
     return con.execute("SELECT * FROM volumes WHERE series_id=? AND number_milli=? AND format=?",
                        (sid, milli, fmt)).fetchone()

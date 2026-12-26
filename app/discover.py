@@ -151,10 +151,12 @@ def polish_score(title: str, group: dict) -> int:
     return 2 if full == base else 1
 
 
-def find_polish(title: str, media: str) -> list[dict]:
+def find_polish(title: str, media: str, isbns: list[str] = ()) -> list[dict]:
     query, out = polish_query(title), []
-    for g in poland.search(query):
+    for g in poland.search(query, isbns):
         points = polish_score(title, g)
+        if g["media"] is None and media == "light_novel":
+            points = min(points, 1)  # most likely the manga: offer it, do not assume
         # The catalogue calls some light novels simply novels.
         prose = {"light_novel", "other"}
         fits = g["media"] is None or media == "other" or g["media"] == media or {g["media"], media} == prose
@@ -167,13 +169,13 @@ def find_polish(title: str, media: str) -> list[dict]:
     return out
 
 
-def find(title: str, media: str, region: str = "GB", auto: bool = False) -> tuple[list[dict], list[str]]:
+def find(title: str, media: str, region: str = "GB", auto: bool = False, isbns: list[str] = ()) -> tuple[list[dict], list[str]]:
     """Candidates, best first. In Poland, Polish editions lead and an English list is only ever offered."""
     if region != "PL":
         return find_english(title, media)
     found, problems = [], []
     try:
-        found = find_polish(title, media)
+        found = find_polish(title, media, isbns)
     except providers.Unavailable as e:
         problems.append(str(e))
     if auto and found and found[0].get("best"):
@@ -217,14 +219,17 @@ def source_of(c: dict) -> dict:
     return {k: c[k] for k in keys if k in c}
 
 
-def reload(source: dict) -> dict | None:
+def reload(source: dict, isbns: list[str] = ()) -> dict | None:
     """Fetch a linked list again. None when it can no longer be found there."""
     if source["provider"] == "google":
         volumes = GOOGLE.call("volumes", tuple(source["query"])) if config.GOOGLE_BOOKS_API_KEY else None
         return {**source, "volumes": volumes} if volumes else None
     if source["provider"] == "poland":
-        return next(({**source, "volumes": g["volumes"], "author": g["author"], "publisher": g["publisher"]} for g in poland.search(source["query"])
-                     if fold(g["name"]) == fold(source["name"]) and g["media"] == source["media"]), None)
+        named = [g for g in poland.search(source["query"], isbns) if fold(g["name"]) == fold(source["name"])]
+        same = [g for g in named if g["media"] == source["media"]]
+        # A list found only in the registry learns whether it is manga once the library has a volume of it.
+        g = same[0] if same else named[0] if source["media"] is None and len(named) == 1 else None
+        return g and {**source, "media": g["media"], "volumes": g["volumes"], "author": g["author"], "publisher": g["publisher"]}
     pages = WIKIPEDIA.call("pages", source["pages"])
     want = (fold(source["name"]), source["media"], source["part"])
     return next((c for c in _candidates_from(pages) if (fold(c["name"]), c["media"], c["part"]) == want), None)

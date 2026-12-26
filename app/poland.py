@@ -2,18 +2,19 @@
 
 Two public sources are combined:
   * data.bn.org.pl  - National Library of Poland catalogue. Says manga or novel and gives cover prices.
-  * e-isbn.pl       - Poland's ISBN registry. Exact dates, asked for by ISBN through its public API.
-The registry's search by title is for people using its website and refuses programs, so the library decides which
-volumes there are. Books that are only announced appear once the library lists them.
+  * e-isbn.pl       - Poland's ISBN registry. Exact dates, and books the library does not list yet.
+The registry's search by title is for people using its website and refuses programs. Its public API can list all the
+ISBNs of one publisher, so Shelf keeps the lists of the publishers it needs and looks for titles in them.
 """
 import re
+import threading
 import time
 import urllib.parse
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date
+from datetime import date, timedelta
 
-from . import domain, providers
+from . import db, domain, providers
 from .wiki import fold
 
 MONTHS = {m: i for i, m in enumerate(
@@ -24,6 +25,9 @@ NOVEL_TAG = re.compile(r"\(\s*(LN|light novel|powie[sś][cć])\s*\)|\blight nove
 LN_PUBLISHERS = re.compile(r"\b(kotori|waneko|studio jg|fantastica|dango|yumegari|mangarden)\b")
 ONIX = "{http://ns.editeur.org/onix/3.0/reference}"
 BATCH, PAUSE, MOST = 4, 0.5, 150  # the registry: books asked about at once, seconds before each batch, books per search
+API = "https://e-isbn.pl/IsbnWeb/api.xml?"
+FULL_READ = 30  # days between full reads of a publisher's list; in between only changes are asked for
+_reading = threading.Lock()
 
 
 def number_of(text: str) -> int | None:
@@ -141,8 +145,10 @@ def catalogue(title: str) -> list[dict]:
 # --- ISBN registry --------------------------------------------------------
 def read_onix(text: str) -> dict | None:
     product = ET.fromstring(text).find(f"{ONIX}Product")
-    if product is None:
-        return None
+    return None if product is None else read_product(product)
+
+
+def read_product(product) -> dict | None:
     form = product.findtext(f".//{ONIX}ProductForm") or ""
     if form[:1] in ("E", "D", "A"):  # e-books and audio
         return None
@@ -159,12 +165,15 @@ def read_onix(text: str) -> dict | None:
     isbn = next((v for v in (polish_isbn(e.text) for e in product.iter(f"{ONIX}IDValue")) if v), None)
     if not isbn:
         return None
-    return {"isbn13": isbn, "name": tidy(title), "release_date": when,
-            "number": number_of(product.findtext(f".//{ONIX}PartNumber") or "")}
+    name, number = tidy(title), number_of(product.findtext(f".//{ONIX}PartNumber") or "")
+    if number is None and (m := re.match(r"(.+?)[\s,.:]+tom\s+(\d{1,3})$", name, re.I)):  # "One-Punch Man tom 33"
+        name, number = tidy(m[1]), int(m[2]) * 1000
+    return {"isbn13": isbn, "name": name, "release_date": when, "number": number, "novel": bool(NOVEL_TAG.search(title)),
+            "special": form == "BB" or bool(SPECIAL.search(title)), "publisher": product.findtext(f".//{ONIX}PublisherName") or ""}
 
 
 def registry_book(isbn: str) -> dict | None:
-    return read_onix(providers.http_text("https://e-isbn.pl/IsbnWeb/api.xml?isbn=" + isbn))
+    return read_onix(providers.http_text(API + "isbn=" + isbn))
 
 
 def registry_dates(isbns: list[str]) -> dict[str, str | None]:
@@ -179,8 +188,92 @@ def registry_dates(isbns: list[str]) -> dict[str, str | None]:
     return out
 
 
+# --- publishers' lists ----------------------------------------------------
+def block(isbn: str) -> str | None:
+    """The start of a Polish ISBN that belongs to one publisher, or None if that covers 10,000 books or more."""
+    if not isbn.startswith("97883"):
+        return None
+    n = int(isbn[5:9])  # how long the publisher's part is depends on where it starts
+    length = 4 if 7000 <= n < 8500 else 5 if 6000 <= n < 7000 or 8500 <= n < 9000 else 6 if n >= 9000 else 0
+    return isbn[:5 + length] if length else None
+
+
+def _read_list(prefix: str, since: str | None) -> list[dict]:
+    query = {"prefix": prefix, "max": 100, **({"dateFrom": since} if since else {})}
+    url, out = API + urllib.parse.urlencode(query), []
+    for _ in range(12):  # at most 1,000 books, a hundred at a time
+        time.sleep(PAUSE)
+        rows, url = REGISTRY.call("page", url) or ([], None)
+        out += rows
+        if not url:
+            return out
+    raise providers.Unavailable("e-ISBN sent an endless list")
+
+
+def _refresh(prefix: str, may_read_all: bool) -> bool:
+    """Bring a publisher's list up to date, at most once a day. -> whether all of it was read"""
+    today = date.today()
+    with db.read() as con:
+        old = con.execute("SELECT * FROM registry_blocks WHERE prefix=?", (prefix,)).fetchone()
+    if old and old["checked"] == today.isoformat() or not old and not may_read_all:
+        return False
+    everything = not old or may_read_all and old["read_on"] <= (today - timedelta(days=FULL_READ)).isoformat()
+    # A day of overlap, for changes made later on the day it was last checked.
+    rows = _read_list(prefix, None if everything else (date.fromisoformat(old["checked"]) - timedelta(days=1)).isoformat())
+    read_on = today.isoformat() if everything else old["read_on"]
+    with db.write() as con:
+        con.execute("INSERT INTO registry_blocks VALUES (?1,?2,?3) ON CONFLICT (prefix) DO UPDATE SET read_on=?2, checked=?3",
+                    (prefix, read_on, today.isoformat()))
+        if everything:
+            con.execute("DELETE FROM registry_books WHERE prefix=?", (prefix,))
+        con.executemany("INSERT OR REPLACE INTO registry_books VALUES (?,?,?,?,?,?,?,?)", [
+            (b["isbn13"], prefix, b["name"], b["number"], b["release_date"], b["novel"], b["special"], b["publisher"])
+            for b in rows if b["isbn13"].startswith(prefix)])
+    return everything
+
+
+def publisher_lists(isbns: list[str]) -> tuple[list[dict], set[str]]:
+    """Everything known from the publishers of these books, the most telling ISBN first. -> (books, ISBN beginnings covered)
+
+    Two publishers at most, and only one long list read per search: another can wait for the next one.
+    """
+    wanted = list(dict.fromkeys(b for b in map(block, isbns) if b))[:2]
+    if not wanted:
+        return [], set()
+    marks = ",".join("?" * len(wanted))
+    family = (f"SELECT DISTINCT prefix FROM registry_books WHERE prefix IN ({marks}) OR publisher IN "
+              f"(SELECT publisher FROM registry_books WHERE prefix IN ({marks}) AND publisher != '')")
+
+    def related() -> list[str]:  # a publisher that uses up its numbers is given more
+        with db.read() as con:
+            return [r[0] for r in con.execute(family, wanted * 2)]
+
+    with _reading:
+        try:
+            may_read_all = True
+            for prefix in wanted:
+                if _refresh(prefix, may_read_all):
+                    may_read_all = False
+            for prefix in related():
+                _refresh(prefix, False)
+        except providers.Unavailable:
+            pass  # what was saved earlier still helps
+        prefixes = [*{*wanted, *related()}]
+        marks = ",".join("?" * len(prefixes))
+        with db.read() as con:
+            covered = {r[0] for r in con.execute(f"SELECT prefix FROM registry_blocks WHERE prefix IN ({marks})", prefixes)}
+            return [{**dict(r), "number": r["number_milli"]} for r in con.execute(
+                f"SELECT * FROM registry_books WHERE prefix IN ({marks})", prefixes)], covered
+
+
+def saved_with(words: set[str]) -> list[str]:
+    """ISBNs of saved books with these words in their name, for a series the library does not have."""
+    with db.read() as con:
+        return [r["isbn13"] for r in con.execute("SELECT isbn13, name FROM registry_books") if words and words <= set(fold(r["name"]).split())]
+
+
 # --- together -------------------------------------------------------------
-def combine(bibs: list[dict], dates: dict[str, str | None]) -> list[dict]:
+def combine(bibs: list[dict], dates: dict[str, str | None], extra: list[dict] = ()) -> list[dict]:
     """-> [{name, head, media, volumes: {number: {isbn13, release_date, rrp, currency}}}]"""
     groups: dict[tuple, dict] = {}
     for r in bibs:
@@ -189,6 +282,25 @@ def combine(bibs: list[dict], dates: dict[str, str | None]) -> list[dict]:
         g["author"] = g["author"] or r.get("author", "")
         g["publisher"] = r.get("publisher") or g["publisher"]
         g["rows"].setdefault(r["number"], []).append({**r, "release_date": dates.get(r["isbn13"])})
+
+    # Books only the registry knows. It does not say manga or novel, so they join the library's books of the same name.
+    known = {r["isbn13"]: r["media"] for r in bibs}
+    by_name: dict[tuple, list[dict]] = {}
+    for b in extra:
+        by_name.setdefault((fold(b["name"]), b["novel"]), []).append(b)
+    for (key, novel), rows in by_name.items():
+        named = {m for n, m in groups if n == key}
+        media = {known[b["isbn13"]] for b in rows if b["isbn13"] in known} or named
+        if novel:
+            media = named & {"light_novel", "other"} or {"light_novel"}
+        if len(media) > 1:
+            continue  # the same title as manga and novel: cannot tell which these volumes are
+        kind, name = next(iter(media), None), rows[0]["name"]
+        for b in rows:
+            if b["isbn13"] not in known:
+                g = groups.setdefault((key, kind), {"name": name, "head": re.split(r"[.:]\s|\s[-–]\s|-\s", name, maxsplit=1)[0].strip(),
+                                                    "media": kind, "author": "", "publisher": "", "rows": {}})
+                g["rows"].setdefault(b["number"], []).append({**b, "rrp": None})
 
     out = []
     for g in groups.values():
@@ -203,10 +315,19 @@ def combine(bibs: list[dict], dates: dict[str, str | None]) -> list[dict]:
     return out
 
 
-def search(title: str) -> list[dict]:
-    """Raises providers.Unavailable when the library cannot be asked. Without the registry, only dates are missing."""
+def search(title: str, isbns: list[str] = ()) -> list[dict]:
+    """isbns: ones you already have from the series, which show who publishes it.
+
+    Raises providers.Unavailable when the library cannot be asked. Without the registry there is just less to show.
+    """
     bibs, want = LIBRARY.call("rows", title), set(fold(title).split())
-    return combine(bibs, registry_dates([r["isbn13"] for r in bibs if want <= set(fold(r["name"]).split())]))
+    near = [r for r in bibs if want <= set(fold(r["name"]).split())]
+    comics = sorted((r for r in near if r["media"] != "other"), key=lambda r: r["year"] or 0, reverse=True)
+    hints = [*isbns, *(r["isbn13"] for r in comics)]
+    books, covered = publisher_lists(hints if any(map(block, hints)) else saved_with(want))
+    dates = {b["isbn13"]: b["release_date"] for b in books}
+    dates |= registry_dates([r["isbn13"] for r in near if block(r["isbn13"]) not in covered])
+    return combine(bibs, dates, [b for b in books if b["number"] is not None and want <= set(fold(b["name"]).split())])
 
 
 class Library(providers.Provider):
@@ -223,6 +344,12 @@ class Library(providers.Provider):
 
 class Registry(providers.Provider):
     name = "e-ISBN"
+
+    def page(self, url):
+        """-> (printed books, address of the next page or None)"""
+        root = ET.fromstring(providers.http_text(url))
+        more = next((v for k, v in root.attrib.items() if k.endswith("nextPage")), None)
+        return [b for b in map(read_product, root.findall(f"{ONIX}Product")) if b], more if more and more.startswith(API) else None
 
     def rows(self, isbns):
         with ThreadPoolExecutor(BATCH) as pool:

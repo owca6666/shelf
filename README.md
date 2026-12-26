@@ -92,7 +92,7 @@ Everything is in `/app/data`: `shelf.db`, `covers/`, `backups/` and `session.key
 
 When you add a series, Shelf looks for its volume list and brings in every volume with its ISBN and release date. Ones you don't own go on your wishlist. For series you already have, use **Find volumes** on the series page, or **Settings > Update all series**.
 
-- **With Poland chosen:** the National Library of Poland for the volumes, and the e-ISBN registry for exact release dates. A book that is only announced appears once the library lists it; until then you can add it yourself. English lists are offered for you to choose.
+- **With Poland chosen:** the National Library of Poland, and the publisher's list from the e-ISBN registry, which adds exact release dates and newer books. An announced book appears if its publisher has registered it; otherwise you can add it yourself. The first search for a publisher can take up to a minute. Very large publishers' lists are left out. English lists are offered for you to choose.
 - **With the United Kingdom chosen:** Wikipedia's volume lists. Dates are often the US release, and UK shops can differ.
 - **When it isn't sure,** it shows the options and lets you choose.
 - **Once a day** it checks manga, light novels and any list you linked. Turn this off in Settings, or for one series with **Edit > Update automatically**. That also leaves it out of **Update all series**, but not of the buttons on its own page.
@@ -202,7 +202,7 @@ Every push to `main` runs the tests, starts the Docker image, and installs and r
 
 ## Privacy and the sites Shelf uses
 
-There is no tracking and no account. Shelf contacts these sites only to look things up, sending an ISBN, a title or an author:
+There is no tracking and no account. Shelf contacts these sites only to look things up, sending an ISBN (or the part of it that shows the publisher), a title or an author:
 
 | Site | For |
 |---|---|

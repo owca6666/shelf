@@ -462,13 +462,13 @@ def series_find(request, body):
     """Look for the series' volume list. With auto=true, use it straight away if there is one clear match."""
     sid = request.path_params["id"]
     with db.read() as con:
-        s, region = repo.get_series(con, sid), repo.get_settings(con)["region"]
+        s, region, isbns = repo.get_series(con, sid), repo.get_settings(con)["region"], repo.isbns_of(con, sid)
     if body.get("auto") is True:
         out = jobs.sync_series(sid, s["title"], s["media_type"], None)
         if out["status"] == "applied":
             return JSONResponse(out, background=BackgroundTask(jobs.top_up_covers, sid))
         return out
-    candidates, problems = discover.find(str(body.get("title") or s["title"]), s["media_type"], region)
+    candidates, problems = discover.find(str(body.get("title") or s["title"]), s["media_type"], region, isbns=isbns)
     return {"status": "choose" if candidates else "none", "candidates": discover.offer(sid, candidates),
             "problems": problems}
 

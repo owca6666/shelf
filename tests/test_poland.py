@@ -1,11 +1,12 @@
 """Record shapes copied from data.bn.org.pl and e-isbn.pl on 24 December 2026."""
+import re
 import ssl
 import urllib.error
 import urllib.parse
 
 import pytest
 
-from app import domain, jobs, links, poland, providers
+from app import db, domain, jobs, links, poland, providers
 from test_api import new_series, ok
 
 
@@ -23,6 +24,14 @@ def onix(isbn, title, part, when, form="BC"):
             f"</ProductForm><TitleDetail><TitleElement><PartNumber>{part}</PartNumber><TitleText>{title}</TitleText></TitleElement></TitleDetail>"
             f"</DescriptiveDetail><PublishingDetail><PublishingDate><PublishingDateRole>01</PublishingDateRole><Date>{when}</Date></PublishingDate>"
             f"</PublishingDetail></Product></ONIXMessage>")
+
+
+def onix_page(books, more=""):
+    """books: {isbn: (title, part, date)}. Several records in one reply, with the address of the next page."""
+    products = "".join(re.search(r"<Product .*</Product>", onix(i, *b))[0] for i, b in books.items())
+    link = f' eisbn:nextPage="{more.replace("&", "&amp;")}"' if more else ""
+    return ('<ONIXMessage release="3.0" xmlns:eisbn="http://e-isbn.pl" xmlns="http://ns.editeur.org/onix/3.0/reference"'
+            f"{link}><Header/>{products}</ONIXMessage>")
 
 
 NONE = '<ONIXMessage xmlns="http://ns.editeur.org/onix/3.0/reference" release="3.0"><Header/></ONIXMessage>'
@@ -71,8 +80,11 @@ def polish(api, env):
         raise OSError
 
     def fake_text(url):
-        assert url.startswith("https://e-isbn.pl/IsbnWeb/api.xml?isbn=")  # its website search refuses programs
-        isbn = url.rpartition("=")[2]
+        assert url.startswith("https://e-isbn.pl/IsbnWeb/api.xml?")  # its website search refuses programs
+        q = urllib.parse.parse_qs(url.split("?", 1)[1])
+        if "prefix" in q:
+            return onix_page({i: b for i, b in BOOKS.items() if i.startswith(q["prefix"][0])})
+        isbn = q["isbn"][0]
         return onix(isbn, *BOOKS[isbn]) if isbn in BOOKS else NONE
     env.setattr(providers, "http_json", fake_json)
     env.setattr(providers, "http_text", fake_text)
@@ -97,7 +109,7 @@ def test_polish_prices():
 @pytest.mark.parametrize("title", ["Frieren", "Frieren. U kresu drogi", "Frieren: U kresu drogi", "frieren - u kresu drogi"])
 def test_frieren(polish, title):
     r, v = auto(polish, title, "manga")
-    assert r["status"] == "applied" and set(v) == {"1", "13"}  # 7 is only in the registry, which cannot be searched by title
+    assert r["status"] == "applied" and set(v) == {"1", "7", "13"}  # 7 is only in the publisher's list
     assert v["1"]["isbn13"] == "9788382571257" and v["1"]["release_date"] == "2023-04-24"
     assert v["1"]["rrp"] == 3499 and v["1"]["currency"] == "PLN" and v["1"]["status"] == "wishlist"
 
@@ -107,7 +119,8 @@ def test_main_series_and_spin_off_stay_apart(polish):
     assert r["status"] == "applied" and set(v) == {"14"} and v["14"]["isbn13"] == "9788374714143"
     assert v["14"]["release_date"] is None  # 30 December only means "some time in 2017"
     r, v = auto(polish, "Atak Tytanów: Before the Fall", "manga")
-    assert set(v) == {"6"} and v["6"]["rrp"] == 6300 and v["6"]["release_date"] == "2026-03-09"
+    assert set(v) == {"6", "9"} and v["6"]["rrp"] == 6300 and v["6"]["release_date"] == "2026-03-09"
+    assert [x["number"] for x in ok(polish.get("/api/upcoming"))["dated"]] == ["9"]  # announced, not yet published
     assert auto(polish, "Atak tytanów: Lost Girls", "manga")[0]["status"] == "choose"
 
 
@@ -116,7 +129,7 @@ def test_editions_and_media(polish):
     assert auto(polish, "Spy x Family", "manga")[1]["2"]["isbn13"] == "9788380968349"
     assert auto(polish, "Sword Art Online Progressive", "light_novel")[1]["1"]["rrp"] == 2990
     r, v = auto(polish, "Re:Zero", "light_novel")
-    assert r["status"] == "applied" and set(v) == {"4"} and v["4"]["release_date"] == "2017-10-09"
+    assert r["status"] == "applied" and set(v) == {"4", "5"} and v["4"]["release_date"] == "2017-10-09"
     assert auto(polish, "Overlord", "light_novel")[0]["status"] == "choose"  # only the manga is there
 
 
@@ -161,11 +174,107 @@ def test_registry_trouble_keeps_the_dates_found(env):
     assert events.count("pause") == 2  # it stops asking
 
 
-def test_only_matching_books_are_asked_about(env):
-    env.setattr(poland.LIBRARY, "rows", lambda title: [r for r in map(poland.read_bib, BIBS) if r and r["number"] is not None])
+def test_only_matching_books_are_asked_about(api, env):
+    env.setattr(poland.LIBRARY, "rows", lambda title: [{**r, "media": "other"} for r in map(poland.read_bib, BIBS) if r and r["number"] is not None])
     events = asked(env, lambda isbn, n: NONE)
     poland.search("Zapiski zielarki")
     assert events == ["pause", "book"]
+
+
+def test_publisher_part_of_an_isbn():
+    for isbn, start in (("9788382643794", "978838264"), ("9788366132573", "9788366132"), ("9788391325056", "97883913250"),
+                        ("9788324987221", None), ("9788301000000", None), ("9781974725762", None)):
+        assert poland.block(isbn) == start  # None: English, or a publisher too big to read
+
+
+def lists(env, books):
+    """A registry that answers publishers' lists two books at a time. -> what it was asked"""
+    seen = []
+
+    def fake_text(url):
+        q = {k: v[0] for k, v in urllib.parse.parse_qs(url.split("?", 1)[1]).items()}
+        seen.append((q["prefix"], q.get("dateFrom"), int(q.get("idFrom", 0))))
+        found, at = [i for i in books if i.startswith(q["prefix"])], int(q.get("idFrom", 0))
+        return onix_page({i: books[i] for i in found[at:at + 2]}, f"{poland.API}prefix={q['prefix']}&max=100&idFrom={at + 2}" if at + 2 < len(found) else "")
+    env.setattr(providers, "http_text", fake_text)
+    return seen
+
+
+def age(days, column="checked"):
+    with db.write() as con:
+        con.execute(f"UPDATE registry_blocks SET {column}=date({column}, ?)", (f"-{days} days",))
+
+
+def test_publishers_list_is_saved_and_only_changes_are_asked_for(api, env):
+    own = {f"9788382640{n:02d}": ("Miecz", str(n), "20260105") for n in range(1, 6)}
+    books = {i + domain._check13(i): b for i, b in own.items()}
+    first = next(iter(books))
+    seen = lists(env, books)
+    got, covered = poland.publisher_lists([first])
+    assert len(got) == 5 and covered == {"978838264"} and [s[2] for s in seen] == [0, 2, 4]
+    seen.clear()
+    assert len(poland.publisher_lists([first])[0]) == 5 and seen == []  # once a day is enough
+    age(1)
+    with db.read() as con:
+        since = con.execute("SELECT date(checked, '-1 day') FROM registry_blocks").fetchone()[0]
+    books = {first: ("Miecz", "1", "20270105")}  # its date moved
+    seen = lists(env, books)
+    got, _ = poland.publisher_lists([first])
+    assert seen == [("978838264", since, 0)] and len(got) == 5
+    assert next(b for b in got if b["isbn13"] == first)["release_date"] == "2027-01-05"
+    age(1), age(poland.FULL_READ, "read_on")
+    assert len(poland.publisher_lists([first])[0]) == 1 and seen[-1][1] is None  # read in full, so withdrawn books go
+
+
+def test_trouble_keeps_the_saved_list(api, env):
+    isbn = "9788382643794"
+    lists(env, {isbn: BOOKS[isbn]})
+    poland.publisher_lists([isbn])
+    age(1)
+
+    def down(url):
+        raise OSError
+    env.setattr(providers, "http_text", down)
+    got, covered = poland.publisher_lists([isbn])
+    assert [b["isbn13"] for b in got] == [isbn] and covered == {"978838264"}
+
+
+def test_one_long_list_per_search(api, env):
+    a, b = "9788382643794", "9788382571257"
+    seen = lists(env, {a: BOOKS[a], b: BOOKS[b]})
+    assert poland.publisher_lists([a, b])[1] == {"978838264"} and len(seen) == 1
+    assert poland.publisher_lists([a, b])[1] == {"978838264", "978838257"} and len(seen) == 2
+
+
+def test_series_the_library_does_not_know(polish):
+    """Your own ISBN shows the publisher. A light novel is only offered, because the registry seldom says which it is."""
+    for isbn, book in {"9788382640019": ("Nowa seria", "1", "20260105"), "9788382640026": ("Nowa seria tom 2", "", "20370105")}.items():
+        BOOKS[isbn[:12] + domain._check13(isbn[:12])] = book
+    mine = next(i for i, b in BOOKS.items() if b[0] == "Nowa seria")
+    try:
+        for media, status in (("manga", "applied"), ("light_novel", "choose")):
+            s = new_series(polish, title="Nowa seria", media_type=media)
+            ok(polish.post("/api/volumes", json={"series_id": s["id"], "number": "1", "isbn13": mine, "release_date": "2026-02-02"}))
+            assert ok(polish.post(f"/api/series/{s['id']}/find", json={"auto": True}))["status"] == status
+            v = {x["number"]: x for x in ok(polish.get(f"/api/series/{s['id']}"))["volumes"]}
+            assert v["1"]["release_date"] == "2026-02-02"  # what you typed wins
+            assert set(v) == ({"1", "2"} if media == "manga" else {"1"})
+            if media == "manga":  # the daily check follows the same list, and does not add back what you deleted
+                ok(polish.delete(f"/api/volumes/{v['2']['id']}"))
+                jobs.update_all()
+                assert len(ok(polish.get(f"/api/series/{s['id']}"))["volumes"]) == 1
+    finally:
+        for i in [i for i, b in BOOKS.items() if b[0].startswith("Nowa seria")]:
+            del BOOKS[i]
+
+
+def test_saved_lists_help_when_the_library_has_nothing(api, env):
+    isbn = "9788382643794"
+    env.setattr(poland.LIBRARY, "rows", lambda title: [])
+    lists(env, {isbn: ("Boruto", "26", "20261110")})
+    assert poland.search("Boruto") == []  # nothing shows who publishes it
+    poland.publisher_lists([isbn])
+    assert [list(g["volumes"]) for g in poland.search("Boruto")] == [[26000]] and poland.search("Naruto") == []
 
 
 def test_certificates_do_not_depend_on_the_computer():
