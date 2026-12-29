@@ -160,9 +160,18 @@ YOUR LIBRARY
 Stored in %LOCALAPPDATA%\Shelf\data (paste that into File Explorer).
 Backups are made daily in the "backups" folder there.
 
-MOVING FROM THE DOCKER VERSION
-In the old Shelf: Settings > JSON. In this one: Settings > Import a file.
-Leave "Also replace my settings and bookshops" unticked to keep the Polish shops.
+MOVING BETWEEN WINDOWS AND DOCKER
+For a complete transfer, use Settings > Import and export > Full backup.
+Back up the destination too. A full restore replaces its library.
+Close Shelf or stop the destination container. Save a copy of its data
+folder, then move the old shelf.db, shelf.db-wal, shelf.db-shm and covers
+folder out of it if present. Extract shelf.db and covers from the ZIP into
+the data folder shown above on Windows or the folder mounted at /app/data
+in Docker. Start Shelf and check your titles, covers and tracked series.
+
+To merge records instead, export JSON and choose Import a file on the
+destination. Leave "Also replace my settings and bookshops" unticked to
+keep your current settings. JSON leaves out cover files and catalogue links.
 
 UPDATE
 Extract the new zip and run "Install Shelf" again. Your library is kept.
