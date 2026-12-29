@@ -48,6 +48,22 @@ AUTHORS
 Library > Authors lists everyone on your shelf. Click a name anywhere to see
 all their books and series.
 
+AUDIOBOOKS
+1. Open Upcoming and click Track audiobook. Choose a standalone title, a new
+   series or an existing audiobook series.
+2. Enter the title or volume number. Add the narrator, audio release date and
+   recording's ISBN if known. Choose Digital for downloads or Physical for discs.
+   Select Wishlist or Pre-order and click Track release.
+3. Choose Audiobooks and All to see releases, including those without a date.
+   Use Set date or Edit to change a date. Search by narrator in Library.
+
+Print and audio editions can share a title and keep separate dates and costs.
+Shelf can look up missing dates and covers by audiobook ISBN. The daily update
+rechecks upcoming wishlist and pre-order dates it filled from the ISBN.
+Dates you enter are kept. Shelf does not
+discover recordings from print volume lists or monitor streaming catalogues.
+For imports use media_type audiobook and the optional narrator column.
+
 UPCOMING
 Click Hide on a book to keep it out of Upcoming and the dashboard. To bring it
 back, use Show hidden at the bottom of the page. Series marked Completed, or

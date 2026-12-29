@@ -103,7 +103,7 @@ function SeriesForm({ series, tabs }: { series?: Series; tabs?: any }) {
       await reload();
       open(null);
       toast(series ? "Series saved" : `Added ${s.title}`);
-      if (!series) { go(`/series/${s.id}`); if (auto) autoFind(app, s); }
+      if (!series) { go(`/series/${s.id}`); if (auto && s.media_type !== "audiobook") autoFind(app, s); }
     });
   };
   const remove = () => {
@@ -120,11 +120,11 @@ function SeriesForm({ series, tabs }: { series?: Series; tabs?: any }) {
           {(p) => (
             <div className="flex gap-2">
               <input {...p} className="field" required data-focus={(!series) || undefined} value={f.title} onChange={set("title")} />
-              {f.media_type !== "other" && <button type="button" className="btn" disabled={looking || f.title.trim().length < 2} onClick={lookup}><LuSearch size={15} />{looking ? "Looking…" : "Look up"}</button>}
+              {f.media_type !== "other" && f.media_type !== "audiobook" && <button type="button" className="btn" disabled={looking || f.title.trim().length < 2} onClick={lookup}><LuSearch size={15} />{looking ? "Looking…" : "Look up"}</button>}
             </div>
           )}
         </Field>
-        {found && (
+        {found && f.media_type !== "audiobook" && (
           <div className="panel divide-y divide-line overflow-hidden">
             {found.results.map((r, i) => (
               <button key={i} type="button" className="flex w-full items-center gap-3 p-2.5 text-left hover:bg-raised" onClick={() => pick(r)}>
@@ -143,13 +143,14 @@ function SeriesForm({ series, tabs }: { series?: Series; tabs?: any }) {
           <Field label="Publisher">{(p) => <><input {...p} className="field" list="publishers" value={f.publisher} onChange={set("publisher")} /><datalist id="publishers">{publishers.map((x) => <option key={x} value={x} />)}</datalist></>}</Field>
         </div>
         {!series && <Field label="Volumes you already own" hint="For example 1-6, 8-10, 14.5. You can add prices later.">{(p) => <input {...p} className="field" value={f.range} onChange={set("range")} />}</Field>}
-        {!series && (
+        {f.media_type === "audiobook" && <p className="text-sm text-muted">Add volumes using audio release dates and audiobook ISBNs. For a single title, use Track audiobook in Upcoming.</p>}
+        {!series && f.media_type !== "audiobook" && (
           <label className="flex items-start gap-2.5 text-sm"><input type="checkbox" className="size-4 mt-0.5 accent-[var(--accent-fill)]" checked={auto} onChange={(e) => setAuto(e.target.checked)} />
             <span><span className="font-medium">Find the volumes for me</span><span className="block text-muted">Adds every published volume with its ISBN and release date. Ones you don't own go on your wishlist.</span></span></label>
         )}
         {series && (
           <label className="flex items-start gap-2.5 text-sm"><input type="checkbox" className="size-4 mt-0.5 accent-[var(--accent-fill)]" checked={f.auto_update} onChange={(e) => setF((x) => ({ ...x, auto_update: e.target.checked }))} />
-            <span><span className="font-medium">Update automatically</span><span className="block text-muted">Untick to leave this {series.single ? "book" : "series"} out when Shelf looks for new volumes, dates and covers.</span></span></label>
+            <span><span className="font-medium">Update automatically</span><span className="block text-muted">{f.media_type === "audiobook" ? "Check audiobook ISBNs for dates and covers during updates." : <>Untick to leave this {series.single ? "book" : "series"} out when Shelf looks for new volumes, dates and covers.</>}</span></span></label>
         )}
         <div className="grid grid-cols-2 gap-3">
           <Field label="Author">{(p) => <input {...p} className="field" value={f.author} onChange={set("author")} />}</Field>
@@ -172,10 +173,12 @@ function VolumeForm({ volume, series, seriesId, number, tabs }: { volume?: Volum
   const { busy, errors, setErrors, run } = useSave();
   const [bulk, setBulk] = useState(false), [isbns, setIsbns] = useState<Record<string, string>>({});
   const [f, setF] = useState(() => {
+    const audio = all.find((s) => s.id === seriesId)?.media_type === "audiobook";
     const cur = volume?.currency ?? settings.currency;
     return {
       series_id: String(volume?.series_id ?? seriesId ?? ""), number: volume?.number ?? number ?? "", title: volume?.title ?? "",
-      format: volume?.format ?? "physical", status: volume?.status ?? "owned", isbn13: volume?.isbn13 ?? "", asin: volume?.asin ?? "",
+      narrator: volume?.narrator ?? "",
+      format: volume?.format ?? (audio ? "digital" : "physical"), status: volume?.status ?? (audio ? "wishlist" : "owned"), isbn13: volume?.isbn13 ?? "", asin: volume?.asin ?? "",
       release_date: volume?.release_date ?? "", purchase_date: volume?.purchase_date ?? "", price_paid: moneyText(volume?.price_paid ?? null, cur),
       rrp: moneyText(volume?.rrp ?? null, cur), currency: cur, purchased_from: volume?.purchased_from ?? "", notes: volume?.notes ?? "",
       store_urls: { ...(volume?.store_urls ?? {}) } as Record<string, string>,
@@ -185,6 +188,7 @@ function VolumeForm({ volume, series, seriesId, number, tabs }: { volume?: Volum
   const [note, setNote] = useState("");
   const [looking, setLooking] = useState(false);
   const set = (k: string) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
+  const audio = all.find((s) => s.id === Number(f.series_id))?.media_type === "audiobook";
   const owned = f.status === "owned";
 
   const lookup = async () => {
@@ -254,7 +258,10 @@ function VolumeForm({ volume, series, seriesId, number, tabs }: { volume?: Volum
         )}
         {!volume && (
           <Field label="Series" error={errors.series_id}>
-            {(p) => <select {...p} className="field" required value={f.series_id} onChange={set("series_id")}><option value="">Choose a series</option>{all.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}</select>}
+            {(p) => <select {...p} className="field" required value={f.series_id} onChange={(e) => {
+              const id = e.target.value, audio = all.find((s) => s.id === Number(id))?.media_type === "audiobook";
+              setF((x) => ({ ...x, series_id: id, format: audio ? "digital" : "physical", status: audio ? "wishlist" : "owned", narrator: "" }));
+            }}><option value="">Choose a series</option>{all.map((s) => <option key={s.id} value={s.id}>{s.title} · {MEDIA[s.media_type]}</option>)}</select>}
           </Field>
         )}
         {!volume && <Seg label="How many" value={bulk ? "many" : "one"} onChange={(v) => setBulk(v === "many")} options={[["one", "One volume"], ["many", "Several at once"]]} />}
@@ -262,6 +269,7 @@ function VolumeForm({ volume, series, seriesId, number, tabs }: { volume?: Volum
           <Field label={bulk ? "Volumes" : "Volume number"} error={errors.number_milli} hint={bulk ? "Such as 1-6, 8" : "Decimals work, such as 14.5"}>{(p) => <input {...p} className="field" required inputMode={bulk ? "text" : "decimal"} data-focus={(!volume && !!seriesId) || undefined} value={f.number} onChange={set("number")} />}</Field>
           <Field label="Status">{(p) => <select {...p} className="field" value={f.status} onChange={set("status")}><option value="owned">Owned</option><option value="preorder">Pre-order</option><option value="wishlist">Wishlist</option><option value="missing">Missing</option></select>}</Field>
         </div>
+        {!bulk && audio && <Field label="Narrator" error={errors.narrator}>{(p) => <input {...p} className="field" value={f.narrator} onChange={set("narrator")} />}</Field>}
         {bulk && !!volumesIn(f.number).length && <IsbnList numbers={volumesIn(f.number)} value={isbns} onChange={setIsbns} />}
         {!bulk && (
           <Field label="ISBN" error={errors.isbn13 || errors.isbn10} hint={note || "10 or 13 digits. Makes shop links exact."}>

@@ -32,7 +32,7 @@ export function Dashboard() {
   const gaps = series.filter((x) => x.status !== "dropped").flatMap((x) => x.gaps.map((g) => ({ g, x })));
   const top = s.by_series.filter((r) => r.spent).slice(0, 5), most = top[0]?.spent ?? 1;
   const splits: [string, any][] = [
-    ...(["light_novel", "manga", "other"] as Media[]).filter((k) => s.by_media[k].count).map((k): [string, any] => [MEDIA[k], s.by_media[k]]),
+    ...(Object.keys(MEDIA) as Media[]).filter((k) => s.by_media[k].count).map((k): [string, any] => [MEDIA[k], s.by_media[k]]),
     ...(["physical", "digital"] as Format[]).map((k): [string, any] => [k === "physical" ? "Physical" : "Digital", s.by_format[k]]),
   ];
   return (
@@ -53,7 +53,7 @@ export function Dashboard() {
             <ul className="divide-y divide-line">
               {gaps.slice(0, 6).map(({ g, x }) => (
                 <li key={`${x.id}-${g.number}`} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2.5">
-                  <Link to={`/series/${x.id}`} className="font-medium min-w-0">{x.title}{!x.single && <>, <span className="text-warn">vol. {g.number}</span></>}</Link>
+                  <Link to={`/series/${x.id}`} className="font-medium min-w-0">{x.title}{x.media_type === "audiobook" && " (audio)"}{!x.single && <>, <span className="text-warn">vol. {g.number}</span></>}</Link>
                   <StoreLinks links={g.links} />
                 </li>
               ))}
@@ -69,7 +69,7 @@ export function Dashboard() {
               {soon.map((r) => (
                 <li key={r.volume_id} className="flex items-center gap-3 py-2.5">
                   <span className="w-9 shrink-0"><Cover src={r.cover} title={r.series_title} /></span>
-                  <Link to={`/series/${r.series_id}`} className="min-w-0 flex-1"><span className="block font-medium truncate">{r.series_title}{!r.single && `, vol. ${r.number}`}</span><span className="block text-sm text-muted">{shortDate(r.release_date)} · {r.days == null ? "out now" : countdown(r.days).toLowerCase()}</span></Link>
+                  <Link to={`/series/${r.series_id}`} className="min-w-0 flex-1"><span className="block font-medium truncate">{r.series_title}{!r.single && `, vol. ${r.number}`}</span><span className="block text-sm text-muted">{r.media_type === "audiobook" && "Audiobook · "}{shortDate(r.release_date)} · {r.days == null ? "out now" : countdown(r.days).toLowerCase()}</span></Link>
                   <Badge kind={r.status!} />
                 </li>
               ))}
@@ -84,7 +84,7 @@ export function Dashboard() {
           </table>
           {!!top.length && <h3 className="text-sm text-muted mb-1.5">By series</h3>}
           <ul className="space-y-2.5 text-sm">
-            {top.map((r) => <li key={r.id}><Link to={`/series/${r.id}`} className="flex justify-between gap-3"><span className="truncate">{r.title}</span><span className="tabular-nums">{money(r.spent, cur)}</span></Link><div className="h-1.5 mt-1 rounded-full bg-raised"><div className="h-full rounded-full bg-accent" style={{ width: `${(100 * r.spent) / most}%` }} /></div></li>)}
+            {top.map((r) => <li key={r.id}><Link to={`/series/${r.id}`} className="flex justify-between gap-3"><span className="truncate">{r.title}{r.media_type === "audiobook" && " (audio)"}</span><span className="tabular-nums">{money(r.spent, cur)}</span></Link><div className="h-1.5 mt-1 rounded-full bg-raised"><div className="h-full rounded-full bg-accent" style={{ width: `${(100 * r.spent) / most}%` }} /></div></li>)}
           </ul>
           {s.unpriced_count > 0 && <p className="text-xs text-muted mt-3">{plural(s.unpriced_count, "owned volume")} {s.unpriced_count === 1 ? "has" : "have"} no price, so the total is lower than you really spent.</p>}
         </section>

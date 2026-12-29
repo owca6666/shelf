@@ -1,5 +1,7 @@
 name: Test
 on:
+  push:
+    branches: [feature/audiobook-releases]
   pull_request:
   workflow_call:
 permissions:

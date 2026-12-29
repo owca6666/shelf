@@ -144,7 +144,8 @@ def series_list(request, body):
     with db.write() as con:
         sid = repo.save_series(con, body)
         if str(body.get("range") or "").strip():
-            repo.add_range(con, sid, {"range": body["range"], "status": "owned"})
+            repo.add_range(con, sid, {"range": body["range"], "status": "owned",
+                                      "format": "digital" if body.get("media_type") == "audiobook" else "physical"})
         return repo.get_series(con, sid)
 
 
@@ -463,6 +464,8 @@ def series_find(request, body):
     sid = request.path_params["id"]
     with db.read() as con:
         s, region, isbns = repo.get_series(con, sid), repo.get_settings(con)["region"], repo.isbns_of(con, sid)
+    if s["media_type"] == "audiobook":
+        raise ValueError("Use Add volumes with the audiobook ISBN or release date")
     if body.get("auto") is True:
         out = jobs.sync_series(sid, s["title"], s["media_type"], None)
         if out["status"] == "applied":

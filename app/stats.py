@@ -4,7 +4,7 @@ from datetime import date, timedelta
 from . import domain
 from .repo import preorder_cost, virtual_volume
 
-MEDIA = ("light_novel", "manga", "other")
+MEDIA = ("light_novel", "manga", "other", "audiobook")
 
 
 def _bucket(volumes: list[dict]) -> dict:
@@ -103,7 +103,9 @@ def upcoming(library: list[dict], stores: list[dict], where: dict, today: date) 
                 (put or dated.append)(row)
             elif v["status"] == "preorder" and v["release_date"]:
                 (put or arrived.append)(row)
-            elif v["status"] == "preorder":
+            elif v["status"] == "preorder" or (
+                s["media_type"] == "audiobook" and v["status"] == "wishlist" and not v["release_date"]
+            ):
                 (put or nxt.append)(row)
             else:
                 continue
@@ -122,7 +124,7 @@ def upcoming(library: list[dict], stores: list[dict], where: dict, today: date) 
             put.append({**head, **rec, "volume_id": rec["id"], "cover": rec["cover"] or s["cover"], "recorded": True})
         else:
             put.append({**head, **virtual_volume(s, n, stores, where), "recorded": False, "status": None,
-                        "release_date": None, "price_paid": None, "rrp": None, "format": "physical",
+                        "release_date": None, "price_paid": None, "rrp": None, "format": "digital" if s["media_type"] == "audiobook" else "physical",
                         "currency": None, "unannounced": past_end})
     dated.sort(key=lambda r: (r["release_date"], r["series_title"].lower(), r["number_milli"]))
     arrived.sort(key=lambda r: r["release_date"], reverse=True)

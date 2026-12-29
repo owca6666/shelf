@@ -16,6 +16,8 @@ def _entry(**kw) -> dict:
 
 
 def _media(text: str) -> str:
+    if re.search(r"\baudio[ -]?book(?:s|i)?\b", text, re.I):
+        return "audiobook"
     return "light_novel" if re.search(r"light novel", text, re.I) else "manga" if re.search(r"\bmanga\b", text, re.I) else "other"
 
 
@@ -231,10 +233,14 @@ def add(con, item: dict, status: str) -> int:
     sid = repo.save_series(con, {
         "title": item.get("title") or "", "media_type": item.get("media") or "other", "author": item.get("author") or "",
         "publisher": item.get("publisher") or "", "status": "completed" if single else "ongoing", "total_volumes": 1 if single else None})
+    audio = item.get("media") == "audiobook"
     for v in volumes:
-        vid = repo.save_volume(con, {"series_id": sid, "number": v.get("number"), "isbn13": v.get("isbn13"), "rrp": v.get("rrp"),
+        vid = repo.save_volume(con, {"series_id": sid, "number": v.get("number"),
+                                     "format": v.get("format", "digital" if audio else "physical"),
+                                     "narrator": v.get("narrator", ""), "isbn13": v.get("isbn13"), "rrp": v.get("rrp"),
                                      "currency": v.get("currency"), "release_date": v.get("release_date"), "status": status})
-        con.execute("UPDATE volumes SET auto_date=release_date WHERE id=?", (vid,))
+        if not item.get("manual_date"):
+            con.execute("UPDATE volumes SET auto_date=release_date WHERE id=?", (vid,))
     return sid
 
 

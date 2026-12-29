@@ -63,7 +63,7 @@ export function Library() {
       title: () => 0, progress: (a, b) => b.progress.percent - a.progress.percent, spent: (a, b) => cost(b) - cost(a), added: (a, b) => b.id - a.id,
     };
     return series.filter((s) => {
-      const hay = fold(`${s.title} ${s.author} ${s.publisher} ${s.demographic}`);
+      const hay = fold(`${s.title} ${s.author} ${s.publisher} ${s.demographic} ${s.volumes.map((v) => v.narrator).join(" ")}`);
       return words.every((w) => hay.includes(w)) && (!f.type || s.media_type === f.type) && (!f.status || s.status === f.status) && (!f.publisher || s.publisher === f.publisher) && (!f.gaps || s.gaps.length > 0);
     }).sort(order[sort] ?? order.title);
   }, [series, f, sort]);
@@ -77,7 +77,7 @@ export function Library() {
         {by === "titles" && <Seg label="View" value={view} onChange={setView} options={[["grid", <><LuLayoutGrid size={15} />Grid</>], ["table", <><LuList size={15} />Table</>]]} />}
       </PageHead>
       <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2 mb-5">
-        <input className="field col-span-2 sm:w-56" type="search" placeholder="Filter by title or author" aria-label="Filter by title or author" value={f.q} onChange={set("q")} />
+        <input className="field col-span-2 sm:w-56" type="search" placeholder="Title, author or narrator" aria-label="Title, author or narrator" value={f.q} onChange={set("q")} />
         <select className="field sm:w-auto" aria-label="Type" value={f.type} onChange={set("type")}><option value="">All types</option>{Object.entries(MEDIA).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
         <select className="field sm:w-auto" aria-label="Status" value={f.status} onChange={set("status")}><option value="">Any status</option><option value="ongoing">Ongoing</option><option value="completed">Completed</option><option value="hiatus">Hiatus</option><option value="dropped">Dropped</option></select>
         <select className="field sm:w-auto sm:max-w-48" aria-label="Publisher" value={f.publisher} onChange={set("publisher")}><option value="">All publishers</option>{publishers.map((p) => <option key={p}>{p}</option>)}</select>

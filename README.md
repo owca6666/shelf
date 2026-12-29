@@ -1,6 +1,6 @@
 # Shelf
 
-Keep track of your books, manga and light novels: what you own, which volumes are missing, what is coming out, and what you have spent. Runs on your own Windows PC or home server, and your library stays there.
+Keep track of your books, audiobooks, manga and light novels: what you own, which volumes are missing, what is coming out, and what you have spent. Runs on your own Windows PC or home server, and your library stays there.
 
 ![The dashboard, with totals, missing volumes and upcoming releases](docs/dashboard.png)
 
@@ -97,6 +97,14 @@ When you add a series, Shelf looks for its volume list and brings in every volum
 - **When it isn't sure,** it shows the options and lets you choose.
 - **Once a day** it checks manga, light novels and any list you linked. Turn this off in Settings, or for one series with **Edit > Update automatically**. That also leaves it out of **Update all series**, but not of the buttons on its own page.
 - **Your entries win.** A date or ISBN you typed is never changed, and a volume you deleted is not added back by the daily check.
+
+## Audiobooks
+
+1. Open **Upcoming** and choose **Track audiobook**. Pick a standalone title, a new series or an existing audiobook series.
+2. Enter the title or volume number. Add the narrator, audio release date and recording's ISBN if known. Choose **Wishlist** or **Pre-order**, then **Track release**.
+3. Choose **Audiobooks** and **All** to see dated and unannounced recordings. Use **Set date** or **Edit** to update a release. Search by narrator in **Library**.
+
+You can keep the print edition under the same title. Each edition has its own dates, purchases and hidden releases. Use **Digital** for downloads and **Physical** for discs. Shelf can look up blank dates and covers by audiobook ISBN. The daily update rechecks upcoming wishlist and pre-order dates it filled from an audiobook ISBN. Dates you enter are kept. It does not discover new recordings from print volume lists or monitor streaming catalogues. For imports use `media_type` = `audiobook` and the optional `narrator` column.
 
 ## Upcoming releases
 

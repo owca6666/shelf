@@ -78,6 +78,64 @@ def test_totals(api):
     assert sum(x["spent"] for x in t["by_series"]) == t["spent"]
 
 
+def test_audiobook_release_is_independent_of_print(api):
+    paper = new_series(api, media_type="other")
+    ok(api.post("/api/volumes", json={"series_id": paper["id"], "number": 1,
+                                       "status": "wishlist", "release_date": day(2)}))
+    audio = ok(api.post("/api/books/add", json={"item": {"media": "audiobook", "title": "Test",
+                                                         "narrator": "Alex"}, "status": "wishlist"}))
+    assert audio["single"] and audio["volumes"][0]["format"] == "digital"
+    upcoming = ok(api.get("/api/upcoming"))
+    assert upcoming["next"][0]["narrator"] == "Alex"
+    vid = audio["volumes"][0]["id"]
+    ok(api.patch(f"/api/volumes/{vid}", json={"release_date": day(8)}))
+    assert [r["days"] for r in ok(api.get("/api/upcoming"))["dated"]] == [2, 8]
+    ok(api.post(f"/api/series/{audio['id']}/hide", json={"number": 1, "hidden": True}))
+    upcoming = ok(api.get("/api/upcoming"))
+    assert [r["series_id"] for r in upcoming["dated"]] == [paper["id"]]
+    assert upcoming["hidden"][0]["series_id"] == audio["id"]
+    ok(api.post("/api/purchase", json={"volume_id": vid, "price_paid": 999}))
+    stats = ok(api.get("/api/stats"))
+    assert stats["by_media"]["audiobook"]["spent"] == stats["months"][0]["audiobook"] == 999
+
+
+def test_audio_date_changes_only_while_automatic(api, env):
+    s = new_series(api, media_type="audiobook")
+    v = ok(api.post("/api/volumes", json={"series_id": s["id"], "number": 1, "status": "wishlist"}))
+    with db.write() as con:
+        con.execute("UPDATE volumes SET isbn13='9781974725762', cover_file='existing.jpg' WHERE id=?", (v["id"],))
+    for offset in (5, 12, 20):
+        env.setattr(providers, "lookup_isbn", lambda isbn: {
+            "answered": True, "problems": [], "result": {"release_date": day(offset)}})
+        if offset == 20:
+            ok(api.patch(f"/api/volumes/{v['id']}", json={"release_date": day(14)}))
+        jobs._top_up(10, None, {}, set(), True)
+        assert ok(api.get("/api/upcoming"))["dated"][0]["days"] == (14 if offset == 20 else offset)
+
+
+def test_audiobook_series_skips_print_discovery(api, env):
+    env.setattr(jobs, "sync_series", lambda *a: pytest.fail("Print list requested"))
+    item = {"media": "audiobook", "kind": "series", "title": "Recordings",
+            "volumes": [{"number": 2, "format": "physical", "release_date": day(-1), "narrator": "Sam"}]}
+    s = ok(api.post("/api/books/add", json={"item": item, "status": "preorder"}))
+    assert not s["single"]
+    assert ok(api.get("/api/upcoming"))["arrived"][0]["format"] == "physical"
+    ok(api.post(f"/api/series/{s['id']}/find", json={"auto": True}), 422)
+    assert jobs._sync_all() == (0, [], "")
+
+
+@pytest.mark.parametrize("kind", ["csv", "json"])
+def test_audio_transfer(api, kind):
+    s = new_series(api, media_type="audiobook")
+    ok(api.post("/api/volumes", json={"series_id": s["id"], "number": 3, "narrator": "Sam",
+                                       "format": "digital", "release_date": day(10), "status": "wishlist"}))
+    blob = api.get(f"/api/export/{kind}").content
+    ok(api.delete(f"/api/series/{s['id']}"))
+    ok(api.post(f"/api/import?filename=x.{kind}", content=blob))
+    r = ok(api.get("/api/upcoming"))["dated"][0]
+    assert (r["narrator"], r["media_type"], r["days"]) == ("Sam", "audiobook", 10)
+
+
 def test_upcoming_and_purchase(api):
     s = new_series(api, range="1-2")
     for n, status, when in ((3, "preorder", -3), (4, "preorder", 0), (5, "wishlist", 45), (6, "wishlist", 200)):

@@ -43,7 +43,7 @@ export function SeriesPage({ id }: { id: number }) {
   ].sort((a, b) => a.milli - b.milli);
   const next = [...upcoming.next, ...upcoming.hidden, ...upcoming.finished].find((r) => r.series_id === s.id && !r.recorded);
   const avg = stats.by_series.find((r) => r.id === s.id)?.average;
-  const buy = (n: string) => open({ kind: "purchase", target: { volume_id: null, series_id: s.id, series_title: s.title, single: s.single, number: n, price: null, currency: null, format: "physical", recorded: false } });
+  const buy = (n: string) => open({ kind: "purchase", target: { volume_id: null, series_id: s.id, series_title: s.title, single: s.single, number: n, price: null, currency: null, format: s.media_type === "audiobook" ? "digital" : "physical", recorded: false } });
   const status = (i: Item) => <>{i.volume && !(flagged.has(i.milli) && i.volume.status === "missing") && <Badge kind={i.volume.status} />}{flagged.has(i.milli) && (!i.volume || i.volume.status !== "owned") && <span className="pill" style={{ "--c": "var(--warn)" }}>{i.volume && i.volume.status !== "missing" ? "Gap" : "Missing"}</span>}</>;
   const price = (v?: Volume) => !v ? "" : v.status === "owned" || v.price_paid != null ? money(v.price_paid, v.currency) : v.shop ? "" : v.rrp != null ? money(v.rrp, v.currency) : "";
 
@@ -66,20 +66,20 @@ export function SeriesPage({ id }: { id: number }) {
         <Seg label="View" value={view} onChange={setView} options={[["grid", <><LuLayoutGrid size={15} />Grid</>], ["table", <><LuList size={15} />Table</>]]} />
         <div className="flex flex-wrap gap-2">
           {isOneBook(s) && <button className="btn" onClick={() => open({ kind: "group", books: [s] })}><LuLayers size={15} />Add to a series</button>}
-          {!s.single && <button className="btn" onClick={() => open({ kind: "find", series: s })}><LuSearch size={15} />Find volumes</button>}
+          {!s.single && s.media_type !== "audiobook" && <button className="btn" onClick={() => open({ kind: "find", series: s })}><LuSearch size={15} />Find volumes</button>}
           {bare > 0 && <button className="btn" disabled={looking} onClick={pictures}><LuImage size={15} />{looking ? "Looking…" : `Find covers (${bare})`}</button>}
           <button className="btn" disabled={checking} onClick={check}><LuTag size={15} />{checking ? "Checking…" : "Check prices"}</button>
           <button className="btn" onClick={() => open({ kind: "series", series: s })}><LuPencil size={15} />Edit</button>
           <button className="btn btn-primary" onClick={() => open({ kind: "add", tab: "volume", seriesId: s.id })}><LuPlus size={16} />Add volumes</button>
         </div>
       </div>
-      {!items.length && <Empty title="No volumes yet">Use Find volumes to fill in the whole series, or Add volumes to enter them yourself.</Empty>}
+      {!items.length && <Empty title="No volumes yet">{s.media_type === "audiobook" ? "Choose Add volumes to enter the audio release date or audiobook ISBN." : "Use Find volumes to fill in the whole series, or Add volumes to enter them yourself."}</Empty>}
       {view === "table" && !!items.length ? (
         <div className="panel overflow-x-auto"><table className="w-full text-sm">
           <thead><tr><th className="th">Vol.</th><th className="th">Status</th><th className="th">Released</th><th className="th">Bought</th><th className="th text-right">Price</th><th className="th">Check or buy</th></tr></thead>
           <tbody>{items.map((i) => (
             <tr key={i.volume?.id ?? `g${i.milli}`} className="hover:bg-raised">
-              <td className="td font-medium whitespace-nowrap">{i.volume ? <button className="hover:text-accent font-medium" onClick={() => open({ kind: "volume", volume: i.volume!, series: s })}>{i.number}{i.volume.title && ` · ${i.volume.title}`}{i.volume.format === "digital" && <span className="text-muted font-normal"> digital</span>}</button> : i.number}</td>
+              <td className="td font-medium whitespace-nowrap">{i.volume ? <button className="hover:text-accent font-medium" onClick={() => open({ kind: "volume", volume: i.volume!, series: s })}>{i.number}{i.volume.title && ` · ${i.volume.title}`}{i.volume.narrator && <span className="block text-sm text-muted">Read by {i.volume.narrator}</span>}{i.volume.format === "digital" && <span className="text-muted font-normal"> digital</span>}</button> : i.number}</td>
               <td className="td"><span className="flex gap-1">{status(i)}</span></td><td className="td whitespace-nowrap text-muted">{shortDate(i.volume?.release_date)}</td>
               <td className="td whitespace-nowrap text-muted">{shortDate(i.volume?.purchase_date)}</td><td className="td text-right tabular-nums whitespace-nowrap">{i.volume?.shop && i.volume.status !== "owned" && i.volume.price_paid == null ? <ShopPrice shop={i.volume.shop} /> : price(i.volume)}</td>
               <td className="td min-w-72"><StoreLinks links={i.volume?.links ?? i.gap!.links} /></td>
@@ -98,6 +98,7 @@ export function SeriesPage({ id }: { id: number }) {
                   <div className="aspect-[2/3] rounded-md border-2 border-dashed border-warn/60 grid place-content-center text-center"><span className="font-title text-5xl text-warn">{i.number}</span></div>
                 )}
                 <div className="flex items-baseline justify-between gap-2 mt-2.5"><span className="font-medium">{s.single ? (want ? "This book" : "Your copy") : `Vol. ${i.number}`}{v?.format === "digital" && <span className="text-muted font-normal text-sm"> digital</span>}</span><span className="text-sm text-muted tabular-nums">{price(v)}</span></div>
+                {v?.narrator && <p className="text-sm text-muted">Read by {v.narrator}</p>}
                 {v?.title && <p className="text-sm text-muted line-clamp-2">{v.title}</p>}
                 {want && v?.shop && <p className="mt-0.5"><ShopPrice shop={v.shop} rrp={v.rrp} /></p>}
                 <div className="flex flex-wrap items-center gap-1.5 mt-1.5">{status(i)}{want && v?.release_date && <span className="text-xs text-muted">{shortDate(v.release_date)}</span>}</div>

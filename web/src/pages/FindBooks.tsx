@@ -50,6 +50,7 @@ function Row({ item, offer, onAdded }: { item: Item; offer?: Offer | null; onAdd
         ) : (
           <div className="flex flex-wrap items-center gap-2">
             <select className="field w-auto text-sm" aria-label={`Type of ${item.title}`} value={media} onChange={(e) => setMedia(e.target.value)}>{Object.entries(MEDIA).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+            {media === "audiobook" && <p className="w-full text-sm text-muted">Check that this is the audio edition. For a different ISBN or release date, use Track audiobook in Upcoming.</p>}
             <button className="btn btn-sm" disabled={!!busy} onClick={() => add("wishlist")}><LuPlus size={14} />{busy === "wishlist" ? "Adding…" : series ? "Add series" : "Wishlist"}</button>
             {!series && <button className="btn btn-sm" disabled={!!busy} onClick={() => add("owned")}><LuCheck size={14} />{busy === "owned" ? "Adding…" : "I own it"}</button>}
           </div>

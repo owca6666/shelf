@@ -41,7 +41,7 @@ def sync_series(series_id: int, title: str, media: str, source: dict | None) -> 
 def _sync_all() -> tuple[int, list[str], str]:
     with db.read() as con:
         rows = [dict(r) for r in con.execute(
-            "SELECT id, title, media_type, source FROM series WHERE status != 'dropped' AND auto_update=1 "
+            "SELECT id, title, media_type, source FROM series WHERE status != 'dropped' AND auto_update=1 AND media_type != 'audiobook' "
             # Ordinary books are only followed once you link a list: a saga you put together yourself
             # must not be matched to something else with the same name.
             "AND (source IS NOT NULL OR (media_type != 'other' AND NOT (total_volumes = 1 AND status = 'completed'))) "
@@ -233,7 +233,8 @@ def _covers(series_id: int | None = None, every: bool = False, followed: bool = 
 def _covers_by_title(rows: list[dict], problems: dict, unsure: set) -> None:
     groups: dict[int, list[dict]] = {}
     for r in rows:
-        groups.setdefault(r["series_id"], []).append(r)
+        if r["media_type"] != "audiobook":  # a title alone cannot identify an audio edition
+            groups.setdefault(r["series_id"], []).append(r)
     state.update(phase="Covers", done=0, total=len(rows))
     left = []
     for group in groups.values():
@@ -272,17 +273,24 @@ def _covers_by_title(rows: list[dict], problems: dict, unsure: set) -> None:
 
 
 def _top_up(limit: int, series_id: int | None, problems: dict, wanted: set[int], followed: bool) -> set[int]:
-    """Fill blank release dates and covers from ISBNs. Never changes a value you entered.
+    """Fill missing details and refresh upcoming audio dates from ISBNs. Never changes a value you entered.
 
     -> volumes that not every source could be asked about.
     """
     with db.read() as con:
-        rows = [dict(r) for r in con.execute(
-            "SELECT id, isbn13, cover_file FROM volumes WHERE isbn13 IS NOT NULL "
-            "AND (cover_file IS NULL OR release_date IS NULL) AND (?1 IS NULL OR series_id=?1) "
-            "AND (NOT ?2 OR series_id IN (SELECT id FROM series WHERE auto_update=1)) "
-            "ORDER BY cover_file IS NOT NULL, updated_at", (series_id, followed))]
-    rows = [r for r in rows if r["cover_file"] or r["id"] in wanted]
+        rows = [dict(r) for r in con.execute("""
+            WITH candidates AS (
+                SELECT v.id, v.isbn13, v.cover_file, v.release_date, v.updated_at,
+                       (?2 AND s.media_type='audiobook' AND v.status IN ('wishlist','preorder')
+                        AND (v.release_date IS NULL OR (v.release_date=v.auto_date AND v.release_date>=?3))) AS refresh_audio
+                FROM volumes v JOIN series s ON s.id=v.series_id
+                WHERE v.isbn13 IS NOT NULL AND (?1 IS NULL OR v.series_id=?1)
+                  AND (NOT ?2 OR s.auto_update=1)
+            )
+            SELECT * FROM candidates WHERE cover_file IS NULL OR release_date IS NULL OR refresh_audio
+            ORDER BY cover_file IS NOT NULL, updated_at
+        """, (series_id, followed, date.today().isoformat()))]
+    rows = [r for r in rows if r["cover_file"] or r["id"] in wanted or r["refresh_audio"]]
     unsure, rows = {r["id"] for r in rows[limit:]}, rows[:limit]
     state.update(phase="Covers and dates", done=0, total=len(rows))
     for i, r in enumerate(rows):
@@ -298,8 +306,10 @@ def _top_up(limit: int, series_id: int | None, problems: dict, wanted: set[int],
         with db.write() as con:
             # Conditions are re-checked here in case the volume was edited meanwhile.
             state["updated"] += con.execute(
-                "UPDATE volumes SET release_date=?1, auto_date=?1 WHERE id=?2 AND release_date IS NULL AND ?1 IS NOT NULL",
-                (got.get("release_date"), r["id"])).rowcount
+                "UPDATE volumes SET release_date=?1, auto_date=?1 WHERE id=?2 AND isbn13=?3 AND ?1 IS NOT NULL "
+                "AND (release_date IS NULL OR (?4 AND release_date=auto_date AND release_date<>?1 "
+                "AND series_id IN (SELECT id FROM series WHERE media_type='audiobook' AND auto_update=1)))",
+                (got.get("release_date"), r["id"], r["isbn13"], r["refresh_audio"])).rowcount
             con.execute(f"UPDATE volumes SET {repo.TOUCH} WHERE id=?", (r["id"],))
         if not r["cover_file"]:
             _attach(r["id"], got.get("cover_url"))

@@ -48,7 +48,7 @@ export function GroupForm({ books, onDone }: { books: Series[]; onDone?: () => v
       <div className="flex-1 overflow-y-auto overscroll-contain px-5 py-5 space-y-4">
         {!!targets.length && (
           <Field label="Put them in">
-            {(p) => <select {...p} className="field" value={target} onChange={(e) => { setTarget(e.target.value); setRows((r) => number(r.map((x) => x.book), nextFor(e.target.value))); }}><option value="">A new series</option>{targets.map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}</select>}
+            {(p) => <select {...p} className="field" value={target} onChange={(e) => { setTarget(e.target.value); setRows((r) => number(r.map((x) => x.book), nextFor(e.target.value))); }}><option value="">A new series</option>{targets.map((t) => <option key={t.id} value={t.id}>{t.title} · {MEDIA[t.media_type]}</option>)}</select>}
           </Field>
         )}
         {!target && (

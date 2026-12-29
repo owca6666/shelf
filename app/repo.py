@@ -129,6 +129,8 @@ def link_title(series: dict, volume_title: str) -> tuple[str, bool]:
 
     'Krew elfow' finds the book where 'Wiedzmin tom 3' would not; manga is the other way round.
     """
+    if series["media_type"] == "audiobook":
+        return f"{volume_title or series['title']} audiobook", bool(volume_title) or is_single(series)
     if series["media_type"] == "other" and volume_title:
         return volume_title, True
     return series["title"], is_single(series)
@@ -262,6 +264,8 @@ def save_series(con, data: dict, sid: int | None = None, is_sample=False) -> int
     try:
         if sid is None:
             return _insert(con, "series", {**values, "is_sample": int(is_sample)})
+        if values["media_type"] == "audiobook":
+            values["source"] = None
         _update(con, "series", sid, values)
         return sid
     except sqlite3.IntegrityError:
@@ -300,6 +304,8 @@ def save_volume(con, data: dict, vid: int | None = None) -> int:
     try:
         if vid is None:
             return _insert(con, "volumes", {"series_id": data["series_id"], **values})
+        if values["release_date"] != old["release_date"] or values["isbn13"] != old["isbn13"]:
+            values["auto_date"] = None
         _update(con, "volumes", vid, values)
         if values["isbn13"] != old["isbn13"]:  # a price belongs to one edition
             con.execute("UPDATE volumes SET shop_price=NULL, shop_url=NULL, shop_checked=NULL, cover_checked=NULL WHERE id=?", (vid,))

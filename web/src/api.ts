@@ -1,11 +1,11 @@
-export type Media = "light_novel" | "manga" | "other";
+export type Media = "light_novel" | "manga" | "other" | "audiobook";
 export type SeriesStatus = "ongoing" | "completed" | "hiatus" | "dropped";
 export type Ownership = "owned" | "preorder" | "wishlist" | "missing";
 export type Format = "physical" | "digital";
 export interface StoreLink { key: string; name: string; url: string; kind: "saved" | "product" | "search" }
 export interface ShopOffer { price: number; currency: string; name: string; url: string; stock: boolean; checked: string | null }
 export interface Volume {
-  shop: ShopOffer | null;
+  narrator: string; shop: ShopOffer | null;
   id: number; series_id: number; number: string; number_milli: number; title: string; format: Format; status: Ownership;
   isbn13: string | null; isbn10: string | null; asin: string | null; release_date: string | null; purchase_date: string | null;
   price_paid: number | null; rrp: number | null; currency: string; purchased_from: string; store_urls: Record<string, string>;
@@ -19,7 +19,7 @@ export interface Series {
   progress: { owned: number; extras: number; target: number; target_known: boolean; percent: number; next_number_milli: number };
 }
 export interface Bucket { count: number; spent: number; average: number | null }
-export interface Month { month: string; light_novel: number; manga: number; other: number; count: number }
+export interface Month { month: string; light_novel: number; manga: number; audiobook: number; other: number; count: number }
 export interface Stats {
   currency: string; spent: number; average: number | null; owned_count: number; unpriced_count: number; undated_spend: number;
   preorders: { count: number; committed: number; unpriced: number };
@@ -32,7 +32,7 @@ export interface Stats {
 export interface Release {
   volume_id: number | null; series_id: number; series_title: string; single: boolean; media_type: Media; cover: string | null; number: string;
   number_milli: number; status: Ownership | null; format: Format; release_date: string | null; days?: number; links: StoreLink[];
-  price_paid: number | null; rrp: number | null; currency: string | null; recorded: boolean; unannounced?: boolean; title?: string; shop?: ShopOffer | null;
+  price_paid: number | null; rrp: number | null; currency: string | null; recorded: boolean; unannounced?: boolean; narrator?: string; title?: string; shop?: ShopOffer | null;
 }
 export interface Store { id?: number; key?: string; name: string; enabled: boolean; search_template: string; product_template: string }
 export interface Settings { region: string; currency: string; amazon_domain: string; auto_lookup: boolean; prices_from: string }
@@ -92,7 +92,7 @@ export function parseMoney(text: string, currency: string): number | null {
   return Number((m[1] || "0") + (m[2] ?? "").padEnd(d, "0"));
 }
 
-export const MEDIA: Record<Media, string> = { light_novel: "Light novel", manga: "Manga", other: "Book" };
+export const MEDIA: Record<Media, string> = { light_novel: "Light novel", manga: "Manga", other: "Book", audiobook: "Audiobook" };
 /** "Frieren, volume 7", or just the title for a book on its own. */
 export const bookName = (title: string, number: string, single: boolean) => (single && number === "1" ? title : `${title}, volume ${number}`);
 export function shortDate(iso: string | null | undefined): string {

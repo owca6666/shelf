@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from . import domain
 from .links import is_web_url
 
-MediaType = Literal["light_novel", "manga", "other"]
+MediaType = Literal["light_novel", "manga", "other", "audiobook"]
 SeriesStatus = Literal["ongoing", "completed", "hiatus", "dropped"]
 Ownership = Literal["owned", "preorder", "wishlist", "missing"]
 Format = Literal["physical", "digital"]
@@ -42,6 +42,7 @@ class SeriesIn(Base):
 class VolumeIn(Base):
     number_milli: int = Field(ge=0, le=domain.MAX_NUMBER * 1000 + 999)
     title: str = Field("", max_length=300)
+    narrator: str = Field("", max_length=300)
     format: Format = "physical"
     status: Ownership = "owned"
     isbn13: str | None = None
