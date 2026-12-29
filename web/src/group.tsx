@@ -48,7 +48,7 @@ export function GroupForm({ books, onDone }: { books: Series[]; onDone?: () => v
       <div className="flex-1 overflow-y-auto overscroll-contain px-5 py-5 space-y-4">
         {!!targets.length && (
           <Field label="Put them in">
-            {(p) => <select {...p} className="field" value={target} onChange={(e) => { setTarget(e.target.value); setRows((r) => number(r.map((x) => x.book), nextFor(e.target.value))); }}><option value="">A new series</option>{targets.map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}</select>}
+            {(p) => <select {...p} className="field" value={target} onChange={(e) => { setTarget(e.target.value); setRows((r) => number(r.map((x) => x.book), nextFor(e.target.value))); }}><option value="">A new series</option>{targets.map((t) => <option key={t.id} value={t.id}>{t.title} · {MEDIA[t.media_type]}</option>)}</select>}
           </Field>
         )}
         {!target && (
@@ -67,7 +67,7 @@ export function GroupForm({ books, onDone }: { books: Series[]; onDone?: () => v
             {rows.map((r, i) => (
               <li key={r.book.id} className="flex items-center gap-2.5 p-2.5">
                 <input className="field w-16 text-center shrink-0" required inputMode="decimal" aria-label={`Number of ${r.book.title}`} value={r.n} onChange={(e) => setRows((x) => x.map((y, j) => (j === i ? { ...y, n: e.target.value } : y)))} />
-                <span className="w-8 shrink-0"><Cover src={r.book.cover} title={r.book.title} /></span>
+                <span className="w-8 shrink-0"><Cover audio={r.book.media_type === "audiobook"} src={r.book.cover} title={r.book.title} /></span>
                 <span className="min-w-0 flex-1"><span className="block font-medium truncate">{r.book.title}</span><span className="block text-sm text-muted truncate">{r.book.author}</span></span>
                 {rows.length > 1 && <>
                   <button type="button" className="btn btn-sm btn-icon" aria-label={`Move ${r.book.title} up`} disabled={!i} onClick={() => move(i, -1)}><LuChevronUp size={16} /></button>

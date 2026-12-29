@@ -4,6 +4,7 @@ import sqlite3
 from datetime import date
 
 from . import config, domain, links
+from .editions import Editions
 from .models import SeriesIn, VolumeIn
 
 
@@ -124,21 +125,26 @@ def is_single(series: dict) -> bool:
     return series["total_volumes"] == 1 and series["status"] == "completed"
 
 
-def link_title(series: dict, volume_title: str) -> tuple[str, bool]:
-    """What to search shops for, and whether that already names the exact book.
+def volume_links(series, volume, stores, where):
+    if series["media_type"] == "audiobook":
+        return links.audiobook(volume, series["title"], is_single(series), stores)
+    if series["media_type"] == "other" and volume.get("title"):
+        return links.build(volume, volume["title"], True, stores, where)
+    return links.build(volume, series["title"], is_single(series), stores, where)
 
-    'Krew elfow' finds the book where 'Wiedzmin tom 3' would not; manga is the other way round.
-    """
-    if series["media_type"] == "other" and volume_title:
-        return volume_title, True
-    return series["title"], is_single(series)
+
+def _audio_cover(v, editions, series_file):
+    if not v["cover"]:
+        v["cover"] = _cover(editions.fallback(v["series_id"], v["number_milli"], series_file))
+        v["cover_fallback"] = bool(v["cover"])
 
 
 def volume_out(row, series: dict, stores: list[dict], where: dict) -> dict:
     v = dict(row)
     v["store_urls"] = json.loads(v["store_urls"])
+    v["side_story"] = bool(v["side_story"])
     v["number"] = domain.format_number(v["number_milli"])
-    v["links"] = links.build(v, *link_title(series, v["title"]), stores, where)
+    v["links"] = volume_links(series, v, stores, where)
     v["cover"] = _cover(v.pop("cover_file"))
     v.pop("auto_date", None), v.pop("cover_checked", None)
     shop = {k: v.pop(f"shop_{k}", None) for k in ("price", "currency", "name", "url", "stock", "checked")}
@@ -155,7 +161,7 @@ def virtual_volume(series: dict, milli: int, stores, where) -> dict:
     """A volume we know should exist but that has no record yet."""
     return {
         "volume_id": None, "series_id": series["id"], "number": domain.format_number(milli), "number_milli": milli,
-        "links": links.build({"number_milli": milli}, *link_title(series, ""), stores, where),
+        "links": volume_links(series, {"number_milli": milli}, stores, where),
     }
 
 
@@ -175,16 +181,22 @@ def preorder_cost(v: dict) -> int | None:
     return v["price_paid"] if v["price_paid"] is not None else v["rrp"]
 
 
-def series_out(row, volume_rows, stores, where, hidden=()) -> dict:
+def series_out(row, volume_rows, stores, where, hidden=(), editions=None) -> dict:
     s = dict(row)
     s["hidden"] = [domain.format_number(n) for n in sorted(hidden)]
     s["is_sample"], s["auto_update"] = bool(s["is_sample"]), bool(s["auto_update"])
     src = json.loads(s["source"]) if s["source"] else None
-    s["source"] = src and {"provider": {"wikipedia": "Wikipedia", "google": "Google Books"}.get(
+    s["source"] = src and {"provider": {"wikipedia": "Wikipedia", "google": "Google Books", "audiosilo": "AudioSilo Meta"}.get(
                                src["provider"], "the National Library of Poland and e-ISBN"),
                            "page": (src["pages"] or [""])[0], "name": src["name"] or src["base"], "checked": src["checked"]}
+    if src and src["provider"] == "audiosilo":
+        s["source"].update(slug=src["slug"], audible=src.get("audible"), changes=src.get("changes", []))
     vols = [volume_out(v, s, stores, where) for v in volume_rows]
-    p = domain.progress([(v["number_milli"], v["status"]) for v in vols], s["total_volumes"])
+    main, sides = [], []
+    for v in vols:
+        (sides if v["side_story"] else main).append((v["number_milli"], v["status"]))
+    p = domain.progress(main, s["total_volumes"], audiobook=s["media_type"] == "audiobook",
+                        side_stories=tuple(sides))
     by_number: dict[int, dict] = {}
     for v in vols:
         by_number.setdefault(v["number_milli"], v)
@@ -194,7 +206,16 @@ def series_out(row, volume_rows, stores, where, hidden=()) -> dict:
         if n in by_number:
             gap["volume_id"], gap["links"] = by_number[n]["id"], by_number[n]["links"]
         gaps.append(gap)
-    s["cover"] = _cover(s.pop("cover_file")) or next((v["cover"] for v in vols if v["cover"]), None)
+    own = s.pop("cover_file")
+    s["cover"] = _cover(own) or next((v["cover"] for v in vols if v["cover"]), None)
+    if editions and s["id"] in editions.groups:
+        s["edition_group"], s["group_title"] = editions.groups[s["id"]]
+    if editions and s["media_type"] == "audiobook":
+        for v in vols:
+            _audio_cover(v, editions, own)
+        s["next_cover"] = _cover(editions.fallback(s["id"], p.next_number, own))
+        s["cover"] = s["cover"] or next((v["cover"] for v in vols if v["cover"]), None) or s["next_cover"]
+    s["cover_fallback"] = bool(s["cover"] and not own)
     s["volumes"] = vols
     s["single"] = is_single(s)
     s["money"] = money_by_currency(vols)
@@ -203,6 +224,10 @@ def series_out(row, volume_rows, stores, where, hidden=()) -> dict:
         "owned": p.owned_main, "extras": p.owned_extra, "target": p.target, "target_known": p.target_known,
         "percent": min(100, p.owned_main * 100 // p.target) if p.target else 0, "next_number_milli": p.next_number,
     }
+    if p.side_slots:
+        s["progress"]["side_slots"] = p.side_slots
+    if p.split:
+        s["progress"]["split"] = {str(n): status for n, status in p.split.items()}
     return s
 
 
@@ -214,8 +239,10 @@ def library(con) -> list[dict]:
     hidden: dict[int, list] = {}
     for h in con.execute("SELECT * FROM hidden_releases"):
         hidden.setdefault(h["series_id"], []).append(h["number_milli"])
-    return [series_out(s, vols.get(s["id"], []), stores, where, hidden.get(s["id"], ()))
-            for s in con.execute("SELECT * FROM series ORDER BY title COLLATE NOCASE")]
+    rows = con.execute("SELECT * FROM series ORDER BY title COLLATE NOCASE, id").fetchall()
+    editions = Editions(sorted(rows, key=lambda s: s["id"]), (v for group in vols.values() for v in group))
+    return [series_out(s, vols.get(s["id"], []), stores, where, hidden.get(s["id"], ()), editions)
+            for s in rows]
 
 
 def get_series(con, sid: int) -> dict:
@@ -224,17 +251,21 @@ def get_series(con, sid: int) -> dict:
         raise NotFound("That series no longer exists")
     vols = con.execute("SELECT * FROM volumes WHERE series_id=? ORDER BY number_milli, format DESC", (sid,)).fetchall()
     hidden = [r[0] for r in con.execute("SELECT number_milli FROM hidden_releases WHERE series_id=?", (sid,))]
-    return series_out(row, vols, get_stores(con), link_context(con), hidden)
+    return series_out(row, vols, get_stores(con), link_context(con), hidden, Editions.load(con))
 
 
 def get_volume(con, vid: int) -> dict:
-    row = con.execute("SELECT v.*, s.title AS st, s.status AS ss, s.total_volumes AS sn, s.media_type AS sm FROM volumes v JOIN series s ON s.id=v.series_id WHERE v.id=?",
+    row = con.execute("SELECT v.*, s.title AS st, s.status AS ss, s.total_volumes AS sn, s.media_type AS sm, s.cover_file AS art FROM volumes v JOIN series s ON s.id=v.series_id WHERE v.id=?",
                       (vid,)).fetchone()
     if not row:
         raise NotFound("That volume no longer exists")
     v = dict(row)
     series = {"title": v.pop("st"), "status": v.pop("ss"), "total_volumes": v.pop("sn"), "media_type": v.pop("sm")}
-    return volume_out(v, series, get_stores(con), link_context(con))
+    series_file = v.pop("art")
+    result = volume_out(v, series, get_stores(con), link_context(con))
+    if series["media_type"] == "audiobook" and not result["cover"]:
+        _audio_cover(result, Editions.load(con), series_file)
+    return result
 
 
 # --- writes ---------------------------------------------------------------
@@ -262,6 +293,8 @@ def save_series(con, data: dict, sid: int | None = None, is_sample=False) -> int
     try:
         if sid is None:
             return _insert(con, "series", {**values, "is_sample": int(is_sample)})
+        if (row["media_type"] == "audiobook") != (values["media_type"] == "audiobook"):
+            values["source"] = None
         _update(con, "series", sid, values)
         return sid
     except sqlite3.IntegrityError:
@@ -300,6 +333,8 @@ def save_volume(con, data: dict, vid: int | None = None) -> int:
     try:
         if vid is None:
             return _insert(con, "volumes", {"series_id": data["series_id"], **values})
+        if values["release_date"] != old["release_date"] or values["isbn13"] != old["isbn13"]:
+            values["auto_date"] = None
         _update(con, "volumes", vid, values)
         if values["isbn13"] != old["isbn13"]:  # a price belongs to one edition
             con.execute("UPDATE volumes SET shop_price=NULL, shop_url=NULL, shop_checked=NULL, cover_checked=NULL WHERE id=?", (vid,))
@@ -326,7 +361,7 @@ def add_range(con, sid: int, data: dict) -> dict:
     Volumes already there are left alone, except that a missing ISBN is filled in.
     """
     shared = {k: data[k] for k in ("format", "status", "price_paid", "rrp", "currency", "purchase_date",
-                                   "purchased_from") if k in data}
+                                   "purchased_from", "side_story") if k in data}
     given = data.get("isbns") or {}
     if not isinstance(given, dict):
         raise ValueError("ISBNs must be listed by volume number")
@@ -366,6 +401,26 @@ def purchase(con, data: dict) -> int:
     return save_volume(con, fields, vid)
 
 
+def purchase_series(con, sid: int, data: dict) -> int:
+    """Change only ownership for the exact set of records confirmed in the drawer."""
+    ids = data.get("volume_ids")
+    include = data.get("include_upcoming", False)
+    if (not isinstance(ids, list) or not ids or any(type(i) is not int for i in ids)
+            or len(ids) != len(set(ids)) or type(include) is not bool):
+        raise ValueError("Confirm the volumes to mark as bought")
+    if not con.execute("SELECT 1 FROM series WHERE id=?", (sid,)).fetchone():
+        raise NotFound("That series no longer exists")
+    rows = con.execute(
+        "SELECT id FROM volumes WHERE series_id=? AND status!='owned' "
+        "AND (? OR (status!='preorder' AND (release_date IS NULL OR release_date<=?)))",
+        (sid, include, date.today().isoformat()))
+    if {row["id"] for row in rows} != set(ids):
+        raise Conflict("The series changed. Reload it and review the volumes again.")
+    con.executemany(f"UPDATE volumes SET status='owned', {TOUCH} WHERE series_id=? AND id=?",
+                    [(sid, vid) for vid in ids])
+    return len(ids)
+
+
 def hide_release(con, sid: int, number, hidden: bool) -> None:
     """Keep one volume out of Upcoming, or bring it back. It need not be recorded yet."""
     if not con.execute("SELECT 1 FROM series WHERE id=?", (sid,)).fetchone():
@@ -376,6 +431,16 @@ def hide_release(con, sid: int, number, hidden: bool) -> None:
 
 def delete(con, table: str, row_id: int) -> None:
     assert table in ("series", "volumes")
+    if table == "volumes":
+        # SQLite can reuse a deleted ID. Retain the position as seen, without a live binding.
+        row = con.execute("SELECT s.id, s.source FROM series s JOIN volumes v ON s.id=v.series_id "
+                          "WHERE v.id=? AND s.media_type='audiobook' AND s.source IS NOT NULL", (row_id,)).fetchone()
+        if row:
+            source = json.loads(row["source"])
+            for binding in source.get("recordings", {}).values():
+                if binding[2] == row_id:
+                    binding[2] = None
+            con.execute("UPDATE series SET source=? WHERE id=?", (json.dumps(source), row["id"]))
     if not con.execute(f"DELETE FROM {table} WHERE id=?", (row_id,)).rowcount:
         raise NotFound("Already deleted")
 

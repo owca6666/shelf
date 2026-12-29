@@ -250,9 +250,11 @@ def apply(con, series_id: int, candidate: dict, source: dict, add_all: bool) -> 
 
     add_all=False (daily check) only adds volumes that are new to the list, so one you deleted stays deleted.
     """
-    row = con.execute("SELECT source FROM series WHERE id=?", (series_id,)).fetchone()
+    row = con.execute("SELECT source, media_type FROM series WHERE id=?", (series_id,)).fetchone()
     if not row:
         raise repo.NotFound("That series no longer exists")
+    if row["media_type"] == "audiobook":
+        raise ValueError("A print volume list cannot be used for audiobooks")
     seen = set(json.loads(row["source"] or "{}").get("seen", []))
     report = {"added": 0, "isbns": 0, "dates": 0, "moved": 0}
     existing: dict[int, list] = {}

@@ -58,7 +58,7 @@ export function Palette({ onClose }: { onClose: () => void }) {
           const own = h.series.volumes.filter((v) => v.status === "owned").map((v) => v.number_milli);
           return (
             <li key={h.key} id={`hit-${i}`} role="option" aria-selected={i === at} className="flex items-center gap-3 p-2 rounded-lg cursor-pointer aria-selected:bg-raised" onMouseMove={() => setAt(i)} onClick={() => choose(h)}>
-              <span className="w-8 shrink-0"><Cover src={h.volume?.cover ?? h.series.cover} title={h.series.title} /></span>
+              <span className="w-8 shrink-0"><Cover audio={h.series.media_type === "audiobook"} src={h.volume?.cover ?? h.series.cover} title={h.series.title} /></span>
               <span className="min-w-0 flex-1">
                 <span className="block font-medium truncate">{h.series.title}</span>
                 <span className="block text-sm text-muted truncate">{(h.volume || h.number) && !h.series.single && <span className="text-ink font-medium">Vol. {h.volume?.number ?? h.number} · </span>}{h.series.single ? [h.series.author, MEDIA[h.series.media_type]].filter(Boolean).join(" · ") : own.length ? `you own ${ranges(own)}` : "none owned"}{!!h.series.gaps.length && ` · missing ${ranges(h.series.gaps.map((g) => g.number_milli))}`}</span>

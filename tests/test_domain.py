@@ -79,3 +79,52 @@ def test_templates_are_checked():
 def test_side_volume_counts_the_ones_before_it():
     p = d.progress([(1000, "owned"), (4500, "owned")], None)
     assert p.gaps == [2000, 3000, 4000] and p.target == 4
+
+
+def test_audiobook_links():
+    title = "Spice and Wolf"
+    v = {"title": "Spice and Wolf, Vol. 20", "number_milli": 20000, "isbn10": "1234567890"}
+    for region in ("GB", "PL"):
+        result = links.audiobook(v, title, False, links.default_stores(region))
+        assert len(result) == 1
+        assert result[0]["url"] == "https://www.audible.co.uk/search?keywords=Spice%20and%20Wolf%2C%20Vol.%2020"
+    assert links.audiobook({"number_milli": 14500}, "A & B", False, STORES)[0]["url"].endswith("A%20%26%20B%20Vol.%2014.5")
+    assert links.audiobook({}, "A & B", True, [])[0]["url"].endswith("A%20%26%20B")
+    saved = {"audible-uk": "https://www.audible.co.uk/pd/B012345678", "amazon": "https://www.amazon.co.uk/example"}
+    result = links.audiobook(dict(v, asin="B08V87F4GS", store_urls=saved), title, False, STORES)
+    assert [x["url"] for x in result] == list(saved.values())
+    assert all(x["kind"] == "saved" for x in result)
+
+
+def test_split_audiobook_volume():
+    volumes = [(n, "owned") for n in (1000, 2000, 3100, 3200, 4000)]
+    p = d.progress(volumes, None, audiobook=True)
+    assert (p.owned_main, p.target, p.owned_extra, p.gaps, p.next_number) == (4, 4, 0, [], 5000)
+    assert p.split == {3000: "owned"}
+    assert d.progress(volumes, None).gaps == [3000]
+    assert d.progress(volumes + [(3000, "missing")], None, audiobook=True).gaps == [3000]
+    assert d.progress(volumes + [(3500, "owned")], None, audiobook=True).owned_extra == 1
+    assert d.progress([(3500, "owned")], None, audiobook=True).gaps == [1000, 2000, 3000]
+    partial = volumes + [(3300, "wishlist")]
+    p = d.progress(partial, None, audiobook=True)
+    assert p.gaps == [3300] and p.owned_main == 3 and p.split == {3000: "gap"}
+    p = d.progress(partial + [(3300, "preorder")], None, audiobook=True)
+    assert p.gaps == [] and p.owned_main == 3 and p.split == {3000: "preorder"}
+
+
+def test_manual_side_stories():
+    main = [(1000, "owned"), (3000, "owned")]
+    p = d.progress(main, 3, side_stories=((2000, "owned"), (7500, "owned")))
+    assert p.side_slots == [2000] and not p.gaps and p.next_number == 4000
+    assert (p.owned_main, p.target, p.owned_extra) == (2, 2, 2)
+    p = d.progress(main[:1], None, side_stories=((2000, "wishlist"),))
+    assert p.next_number == 3000 and p.target == 1
+    p = d.progress(main, None, side_stories=((2000, "missing"),))
+    assert p.gaps == [2000]
+    p = d.progress(main + [(2000, "owned")], None, side_stories=((2000, "owned"),))
+    assert p.owned_main == 3 and p.owned_extra == 1 and not p.side_slots
+    parts = main + [(2100, "owned"), (2200, "owned")]
+    p = d.progress(parts, None, audiobook=True, side_stories=((2300, "owned"),))
+    assert p.split == {2000: "owned"} and p.owned_extra == 1 and not p.gaps
+    p = d.progress(main, None, audiobook=True, side_stories=tuple(parts[2:]))
+    assert not p.split and p.owned_extra == 2 and p.gaps == [2000]

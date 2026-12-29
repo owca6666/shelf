@@ -11,7 +11,7 @@ from .models import SeriesIn, VolumeIn
 SERIES_COLS = ["series_title", "media_type", "series_status", "publisher", "author", "demographic",
                "total_volumes", "series_notes"]
 VOLUME_COLS = ["volume_number", "volume_title", "format", "ownership", "isbn13", "isbn10", "asin", "release_date",
-               "purchase_date", "price_paid", "rrp", "currency", "purchased_from", "store_urls", "volume_notes"]
+               "purchase_date", "price_paid", "rrp", "currency", "purchased_from", "store_urls", "volume_notes", "narrator", "side_story"]
 SERIES_MAP = {"series_title": "title", "series_status": "status", "series_notes": "notes"}
 VOLUME_MAP = {"volume_number": "number", "volume_title": "title", "ownership": "status", "volume_notes": "notes"}
 
@@ -25,7 +25,7 @@ class ImportProblem(Exception):
 # --- export ---------------------------------------------------------------
 def _volume_export(v) -> dict:
     keep = ("number", "title", "format", "status", "isbn13", "isbn10", "asin", "release_date", "purchase_date",
-            "currency", "purchased_from", "store_urls", "notes")
+            "currency", "purchased_from", "store_urls", "notes", "narrator", "side_story")
     return {**{k: v[k] for k in keep}, "price_paid": domain.money_text(v["price_paid"], v["currency"]) or None,
             "rrp": domain.money_text(v["rrp"], v["currency"]) or None}
 

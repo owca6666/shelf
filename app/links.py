@@ -74,6 +74,28 @@ def _fill(template: str, values: dict) -> str | None:
     return re.sub(r"\{([^{}]*)\}", lambda m: quote(values[m[1]], safe="." if m[1] == "amazon" else ""), template)
 
 
+def audiobook(volume: dict, series_title: str, single: bool, stores: list[dict]) -> list[dict]:
+    """Audible UK for recordings, plus any enabled links explicitly saved by the user."""
+    saved = volume.get("store_urls") or {}
+    asin = volume.get("asin")
+    if saved.get("audible-uk"):
+        url, kind = saved["audible-uk"], "saved"
+    elif asin:
+        url, kind = "https://www.audible.co.uk/pd/" + asin, "product"
+    else:
+        title = (volume.get("title") or "").strip()
+        if not title or title.casefold() == series_title.strip().casefold():
+            title = series_title if single else f"{series_title} Vol. {format_number(volume['number_milli'])}"
+        url, kind = "https://www.audible.co.uk/search?keywords=" + quote(title, safe=""), "search"
+    out = [{"key": "audible-uk", "name": "Search Audible UK" if kind == "search" else "Audible UK",
+            "kind": kind, "url": url}]
+    for store in stores:
+        key = store["key"]
+        if store["enabled"] and key != "audible-uk" and saved.get(key) and saved[key] != url:
+            out.append({"key": key, "name": store["name"], "kind": "saved", "url": saved[key]})
+    return out
+
+
 def build(volume: dict, series_title: str, single: bool, stores: list[dict], where: dict) -> list[dict]:
     """One link per enabled store: saved URL, else product page, else search."""
     title_query = series_title if single else f"{series_title} {where['word']} {format_number(volume['number_milli'])}"

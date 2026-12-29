@@ -11,6 +11,12 @@ INSTALL
 
 You need internet for the install. If Python is missing, it is installed for you.
 
+The local Shelf-Windows-Setup.zip builds the interface during installation.
+Extract it to a writable folder and run Install Shelf.cmd. Setup downloads
+a temporary copy of Node.js and the web dependencies. It checks the Node.js
+archive before use and removes the temporary build tools afterwards.
+The regular Shelf-Windows.zip already includes the compiled interface.
+
 USING IT
 - Closing the window closes Shelf completely within a few seconds.
 - Links to shops open in your default browser.
@@ -47,6 +53,93 @@ then More details.
 AUTHORS
 Library > Authors lists everyone on your shelf. Click a name anywhere to see
 all their books and series.
+
+DASHBOARD AND NAVIGATION
+Click View details to open the next release. Scroll Recently added sideways
+to see more titles. Spending and gaps appear below. Click Audiobooks in the
+sidebar, or Upcoming then Audiobooks in a narrow window. Expand Shop links
+on a release to see the shops.
+
+LIBRARY GROUPS AND COVERS
+
+Open a volume, tick Mark as side story and save. It keeps its number,
+price and release date, but no longer counts toward main series progress
+or joins split audiobook parts. Clear the checkbox to restore automatic
+numbering. You can also mark several new volumes at once. CSV and JSON
+exports keep this choice in the side_story field.
+
+Library groups matching editions under one title in Grid and Table.
+Select the title to see each edition, or turn off Group editions to see
+separate entries. Ownership, spending and release dates stay separate.
+
+Shelf matches titles and authors, ignoring format labels such as (LN).
+A blank author can match when there is no conflicting author. Audiobooks
+keep their own artwork first, then use the same numbered book or light
+novel cover, then series artwork. A headphones badge marks recordings.
+This also works for existing entries without an ISBN.
+
+AUDIOBOOKS
+
+When an audiobook has parts 3.1 and 3.2 and no separate volume 3, Shelf
+counts them together as volume 3. All consecutive parts must be owned for
+that volume to count as owned. The recordings keep their original numbers,
+dates and prices. A lone decimal such as 3.5 still counts as a side story.
+
+Expand Tracked series and choose Refresh all to check active audiobook
+series. Paused and dropped series are skipped. Use Refresh on a single row
+to check it separately. Settings > Updates > Update all series covers the
+whole library, including active audiobook series.
+
+Choose Mark series bought on a tracked row or a series page. Review the
+volumes and confirm the count. Undated volumes are included. Future releases
+and pre-orders are optional. This updates only the listed volumes in that
+edition. It keeps recorded prices and purchase dates, leaves unknown ones
+blank and does not place an order or mark the series complete.
+
+Audiobook releases show Audible UK directly. Shelf checks AudioSilo for
+the selected recording's UK ASIN in small batches when you track or refresh
+a series and during daily updates. Search Audible UK opens a title search
+when the recording has no UK match. Edit a volume to save a direct link.
+Saved links take priority. Other editions keep their usual shop links.
+
+Track series downloads available AudioSilo artwork in the background. No ISBN or matching book in your library is
+required. For older entries, use Refresh under Tracked series or Find covers
+on the series page. If artwork is missing, Shelf can also look up a book
+cover on Open Library by exact title and author. This can differ from the
+recording's artwork. Saved covers and audio release dates are preserved.
+Choose Audiobooks > Find an audiobook series. Enter a name, click Search
+and then Preview. You can also search by book title or paste a full UK or US
+Audible series link with a readable title. Shelf searches by the title.
+Check the recordings and choose Track series to put them
+on your wishlist. No ISBN is needed. Save to can link an existing audiobook
+series. Existing volumes are kept. Expand Tracked series to see the latest
+release, next date and recent changes. Select it again to hide the list.
+Refresh checks one series even when paused.
+
+Use Review subscriptions from Audiobook Series Tracker to open its exported
+audiobook-subscriptions.csv. Search and preview each match. The file is a
+review list only. Dates and titles come from the selected recordings.
+Shelf sends the series name to AudioSilo Meta and uses its series ID to
+check for new recordings and changed dates during updates. Use Unlink to
+stop following or turn off Update automatically to pause. Full backups
+keep the link. CSV and JSON do not. Dates and coverage vary by edition.
+Check Audible UK opens a browser search. Shelf does not sign into Audible.
+
+ADD A RELEASE MANUALLY
+An optional Audible ASIN adds a product link to the recording on Audible UK.
+1. Open Upcoming and click Track audiobook. Choose a standalone title, a new
+   series or an existing audiobook series.
+2. Enter the title or volume number. Add the narrator, audio release date and
+   recording's ISBN if known. Choose Digital for downloads or Physical for discs.
+   Select Wishlist or Pre-order and click Track release.
+3. Choose Audiobooks and All to see releases, including those without a date.
+   Use Set date or Edit to change a date. Search by narrator in Library.
+
+Print and audio editions can share a title and keep separate dates and costs.
+Shelf can look up missing dates and covers by audiobook ISBN. The daily update
+rechecks upcoming wishlist and pre-order dates it filled from the ISBN.
+Dates you enter are kept. Shelf keeps print and audio lists separate.
+For imports use media_type audiobook and the optional narrator column.
 
 UPCOMING
 Click Hide on a book to keep it out of Upcoming and the dashboard. To bring it

@@ -6,7 +6,8 @@ import threading
 import time
 from datetime import date
 
-from . import covers, db, discover, pictures, prices, providers, repo
+from .wiki import fold
+from . import audio, books, covers, db, discover, pictures, prices, providers, repo
 
 log = logging.getLogger("shelf.jobs")
 _lock = threading.Lock()
@@ -20,6 +21,14 @@ def sync_series(series_id: int, title: str, media: str, source: dict | None) -> 
 
     -> {"status": "applied" | "choose" | "none", ...}
     """
+    if media == "audiobook":
+        if not source or source.get("provider") != "audiosilo":
+            return {"status": "none", "problems": ["No linked audiobook catalogue"]}
+        guide = audio.CATALOG.call("guide", source["slug"])
+        if not guide:
+            return {"status": "none", "problems": ["The linked audiobook series was not found"]}
+        with db.write() as con:
+            return {"status": "applied", "report": audio.apply(con, series_id, guide, source, {})}
     discover.fill_author(series_id, title, media)
     with db.read() as con:
         region, isbns = repo.get_settings(con)["region"], repo.isbns_of(con, series_id)
@@ -44,7 +53,7 @@ def _sync_all() -> tuple[int, list[str], str]:
             "SELECT id, title, media_type, source FROM series WHERE status != 'dropped' AND auto_update=1 "
             # Ordinary books are only followed once you link a list: a saga you put together yourself
             # must not be matched to something else with the same name.
-            "AND (source IS NOT NULL OR (media_type != 'other' AND NOT (total_volumes = 1 AND status = 'completed'))) "
+            "AND (source IS NOT NULL OR (media_type NOT IN ('other','audiobook') AND NOT (total_volumes = 1 AND status = 'completed'))) "
             "ORDER BY title")]
     state.update(phase="Volume lists", done=0, total=len(rows))
     changes, unsure, problem = 0, [], ""
@@ -53,7 +62,7 @@ def _sync_all() -> tuple[int, list[str], str]:
             break
         try:
             out = sync_series(r["id"], r["title"], r["media_type"], json.loads(r["source"]) if r["source"] else None)
-        except (providers.Unavailable, repo.NotFound) as e:
+        except (providers.Unavailable, repo.NotFound, ValueError, repo.Conflict) as e:
             out = {"status": "none", "problems": [str(e)]}
         if out["status"] == "applied":
             changes += sum(out["report"].values())
@@ -76,10 +85,12 @@ def update_all(every: bool = False) -> None:
         return
     try:
         state.update(running=True, done=0, total=0, updated=0, message="")
+        audio.CATALOG.pace.updating.on = True
         discover.WIKIPEDIA.pace.updating.on = True
         try:
             changes, unsure, problem = _sync_all()
         finally:
+            audio.CATALOG.pace.updating.on = False
             discover.WIKIPEDIA.pace.updating.on = False
         parts = [f"{changes} volume details added or updated" if changes else "Volume lists are up to date"]
         if problem:
@@ -96,6 +107,64 @@ def update_all(every: bool = False) -> None:
         state["running"] = False
         _lock.release()
     _run_waiting()
+
+
+audio_progress = {"running": False, "done": 0, "total": 0, "message": ""}
+
+
+def start_audio_refresh():
+    """Reserve the shared worker before reporting that this refresh started."""
+    if state["running"] or not _lock.acquire(blocking=False):
+        return False
+    state.update(running=True, done=0, total=0, updated=0, phase="Audiobooks", message="")
+    audio_progress.update(running=True, done=0, total=0, message="")
+    return True
+
+
+def refresh_audio():
+    """Only active linked recordings. Keep progress separate from the per-series cover work."""
+    message = "Audiobook refresh interrupted. Try again."
+    try:
+        with db.read() as con:
+            rows = con.execute("SELECT id, title FROM series WHERE media_type='audiobook' "
+                               "AND source IS NOT NULL AND status!='dropped' AND auto_update=1 "
+                               "ORDER BY title COLLATE NOCASE").fetchall()
+        audio_progress["total"] = len(rows)
+        failed, added, dates = [], 0, 0
+        for row in rows:
+            if stopping.is_set():
+                return
+            sid = row["id"]
+            try:
+                with db.read() as con:
+                    current = con.execute("SELECT source FROM series WHERE id=? AND media_type='audiobook' "
+                                          "AND status!='dropped' AND auto_update=1", (sid,)).fetchone()
+                if not current or not current["source"]:
+                    continue
+                state.update(phase="Audiobooks", total=len(rows), done=audio_progress["done"])
+                result = sync_series(sid, row["title"], "audiobook", json.loads(current["source"]))
+                if result["status"] != "applied":
+                    failed.append(row["title"])
+                    continue
+                added += result["report"]["added"]
+                dates += result["report"]["dates"]
+                _covers(sid, followed=True)
+            except (providers.Unavailable, repo.NotFound, repo.Conflict, ValueError):
+                failed.append(row["title"])
+            except Exception:
+                log.exception("audiobook refresh failed for series %s", sid)
+                failed.append(row["title"])
+            finally:
+                audio_progress["done"] += 1
+                stopping.wait(0.5)
+        message = f"Checked {len(rows)} series. {added} new recordings, {dates} dates updated."
+        if failed:
+            message += f" Failed ({len(failed)}): " + ", ".join(failed[:3])
+    finally:
+        audio_progress.update(running=False, message=message)
+        state.update(running=False, message=message)
+        _lock.release()
+        _run_waiting()
 
 
 def top_up_covers(series_id: int | None) -> None:
@@ -218,6 +287,16 @@ def _covers(series_id: int | None = None, every: bool = False, followed: bool = 
     if settings["region"] == "PL":
         _covers_by_title(_without_cover(rows), problems, unsure)
     unsure |= _top_up(500, series_id, problems, {r["id"] for r in rows}, followed)
+    audio_rows = [r for r in rows if r["media_type"] == "audiobook"]
+    if audio_rows:
+        _audio_covers(_without_cover(audio_rows), problems, unsure)
+    try:
+        audio.CATALOG.pace.updating.on = followed
+        audio.fill_audible_links(series_id, followed)
+    except providers.Unavailable as e:
+        problems[str(e)] = None  # Search links remain available when the catalogue is down.
+    finally:
+        audio.CATALOG.pace.updating.on = False
     if stopping.is_set():
         return
     with db.write() as con:
@@ -230,10 +309,61 @@ def _covers(series_id: int | None = None, every: bool = False, followed: bool = 
     state["message"] = ". ".join(p for p in parts if p)
 
 
+def _audio_covers(rows, problems, unsure):
+    """Use catalogue artwork without borrowing a print release date, ISBN or price."""
+    state.update(phase="Audiobook covers", done=0, total=len(rows))
+    guides = {}
+    for r in rows:
+        if stopping.is_set():
+            return
+        sid = r["series_id"]
+        if sid not in guides:
+            source = json.loads(r["source"] or "null") or {}
+            art = source.get("artwork", {})
+            if source.get("provider") == "audiosilo" and "artwork" not in source:
+                # Libraries linked before Shelf kept artwork. Fetch once per series.
+                try:
+                    guide = audio.CATALOG.call("guide", source["slug"])
+                    art = audio.artwork(guide) if guide else {}
+                except providers.Unavailable as e:
+                    problems[str(e)] = None
+                    unsure.update(x["id"] for x in rows if x["series_id"] == sid)
+            guides[sid] = source, art
+        source, art = guides[sid]
+        url = audio.cover_for(r, source, art)
+        state["done"] += 1
+        if url:
+            saved = _attach(r["id"], url)
+            stopping.wait(0.35)
+            if saved:
+                continue
+            unsure.add(r["id"])
+            problems["An audiobook image could not be downloaded"] = None
+        # Only a named work with a matching author is safe for a book-art fallback.
+        title = r["volume_title"] or (r["title"] if repo.is_single(r) else "")
+        author = sorted(fold(r["author"]).split())
+        if not title or not author or r["isbn13"] or stopping.is_set():
+            continue
+        try:
+            matches = books.OPEN_LIBRARY.call("books", ("title", title))
+            for book in matches:
+                if (book.get("cover_url") and fold(book["title"]) == fold(title)
+                        and sorted(fold(book["author"]).split()) == author):
+                    if not _attach(r["id"], book["cover_url"] + "?default=false"):
+                        unsure.add(r["id"])
+                        problems["A book cover could not be downloaded"] = None
+                    break
+        except providers.Unavailable as e:
+            problems[str(e)] = None
+            unsure.add(r["id"])
+        stopping.wait(1.1)
+
+
 def _covers_by_title(rows: list[dict], problems: dict, unsure: set) -> None:
     groups: dict[int, list[dict]] = {}
     for r in rows:
-        groups.setdefault(r["series_id"], []).append(r)
+        if r["media_type"] != "audiobook":  # a title alone cannot identify an audio edition
+            groups.setdefault(r["series_id"], []).append(r)
     state.update(phase="Covers", done=0, total=len(rows))
     left = []
     for group in groups.values():
@@ -272,17 +402,24 @@ def _covers_by_title(rows: list[dict], problems: dict, unsure: set) -> None:
 
 
 def _top_up(limit: int, series_id: int | None, problems: dict, wanted: set[int], followed: bool) -> set[int]:
-    """Fill blank release dates and covers from ISBNs. Never changes a value you entered.
+    """Fill missing details and refresh upcoming audio dates from ISBNs. Never changes a value you entered.
 
     -> volumes that not every source could be asked about.
     """
     with db.read() as con:
-        rows = [dict(r) for r in con.execute(
-            "SELECT id, isbn13, cover_file FROM volumes WHERE isbn13 IS NOT NULL "
-            "AND (cover_file IS NULL OR release_date IS NULL) AND (?1 IS NULL OR series_id=?1) "
-            "AND (NOT ?2 OR series_id IN (SELECT id FROM series WHERE auto_update=1)) "
-            "ORDER BY cover_file IS NOT NULL, updated_at", (series_id, followed))]
-    rows = [r for r in rows if r["cover_file"] or r["id"] in wanted]
+        rows = [dict(r) for r in con.execute("""
+            WITH candidates AS (
+                SELECT v.id, v.isbn13, v.cover_file, v.release_date, v.updated_at,
+                       (?2 AND s.media_type='audiobook' AND v.status IN ('wishlist','preorder')
+                        AND (v.release_date IS NULL OR (v.release_date=v.auto_date AND v.release_date>=?3))) AS refresh_audio
+                FROM volumes v JOIN series s ON s.id=v.series_id
+                WHERE v.isbn13 IS NOT NULL AND (?1 IS NULL OR v.series_id=?1)
+                  AND (NOT ?2 OR s.auto_update=1)
+            )
+            SELECT * FROM candidates WHERE cover_file IS NULL OR release_date IS NULL OR refresh_audio
+            ORDER BY cover_file IS NOT NULL, updated_at
+        """, (series_id, followed, date.today().isoformat()))]
+    rows = [r for r in rows if r["cover_file"] or r["id"] in wanted or r["refresh_audio"]]
     unsure, rows = {r["id"] for r in rows[limit:]}, rows[:limit]
     state.update(phase="Covers and dates", done=0, total=len(rows))
     for i, r in enumerate(rows):
@@ -298,8 +435,10 @@ def _top_up(limit: int, series_id: int | None, problems: dict, wanted: set[int],
         with db.write() as con:
             # Conditions are re-checked here in case the volume was edited meanwhile.
             state["updated"] += con.execute(
-                "UPDATE volumes SET release_date=?1, auto_date=?1 WHERE id=?2 AND release_date IS NULL AND ?1 IS NOT NULL",
-                (got.get("release_date"), r["id"])).rowcount
+                "UPDATE volumes SET release_date=?1, auto_date=?1 WHERE id=?2 AND isbn13=?3 AND ?1 IS NOT NULL "
+                "AND (release_date IS NULL OR (?4 AND release_date=auto_date AND release_date<>?1 "
+                "AND series_id IN (SELECT id FROM series WHERE media_type='audiobook' AND auto_update=1)))",
+                (got.get("release_date"), r["id"], r["isbn13"], r["refresh_audio"])).rowcount
             con.execute(f"UPDATE volumes SET {repo.TOUCH} WHERE id=?", (r["id"],))
         if not r["cover_file"]:
             _attach(r["id"], got.get("cover_url"))

@@ -130,9 +130,28 @@ class Progress:
     target_known: bool   # False when it is only the highest volume recorded
     gaps: list[int]      # milli-numbers missing below the highest volume held
     next_number: int     # first whole volume after the highest one held
+    side_slots: list[int]  # whole numbers reserved for side stories
+    split: dict[int, str]  # main volume -> combined state of its audiobook parts
 
 
-def progress(volumes: list[tuple[int, str]], total: int | None) -> Progress:
+def audiobook_parts(numbers: set[int]) -> dict[int, set[int]]:
+    """Recognise 3.1 + 3.2 (and consecutive later parts), never a lone side story."""
+    groups = {}
+    for n in numbers:
+        base = n - 100
+        if not is_main(base) or base in numbers or base + 200 not in numbers:
+            continue
+        parts = {n, base + 200}
+        for part in range(base + 300, base + 1000, 100):
+            if part not in numbers:
+                break
+            parts.add(part)
+        groups[base] = parts
+    return groups
+
+
+def progress(volumes: list[tuple[int, str]], total: int | None, *, audiobook=False,
+             side_stories: tuple[tuple[int, str], ...] = ()) -> Progress:
     """volumes: (number_milli, status) pairs for one series.
 
     A gap is a whole volume below the highest one you own or have pre-ordered that
@@ -144,11 +163,42 @@ def progress(volumes: list[tuple[int, str]], total: int | None) -> Progress:
     gaps = {n * 1000 for n in range(1, top + 1)} - held
     gaps |= {n for n, s in volumes if s == "missing"} - held
     highest = max((n // 1000 for n, _ in volumes if is_main(n)), default=0)
+    split = {}
+    extras = {n for n in owned if not is_main(n)}
+    if audiobook:
+        for base, parts in audiobook_parts({n for n, _ in volumes}).items():
+            highest = max(highest, base // 1000)
+            extras -= parts
+            gaps.discard(base)
+            if parts <= owned:
+                split[base] = "owned"
+            elif parts <= held:
+                split[base] = "preorder"
+            else:
+                # Point to actual part numbers when a later volume is held.
+                if base < top * 1000:
+                    gaps.update(parts - held)
+                split[base] = "gap" if parts & gaps else ""
+    # Manual side stories keep their own ownership and spending. They must not
+    # advance the main sequence, generate gaps, or join automatic split volumes.
+    side_numbers = {n for n, _ in side_stories}
+    side_owned = {n for n, status in side_stories if status == "owned"}
+    side_held = side_owned | {n for n, status in side_stories if status == "preorder"}
+    extras.update(side_owned)
+    reserved = {n for n in side_numbers if is_main(n)} - {n for n, _ in volumes} - split.keys()
+    gaps -= reserved
+    gaps |= {n for n, status in side_stories if status == "missing"} - side_held - held
+    target = max(total or 0, highest, top)
+    next_number = (top + 1) * 1000
+    while next_number in reserved:
+        next_number += 1000
     return Progress(
-        owned_main=sum(is_main(n) for n in owned),
-        owned_extra=sum(not is_main(n) for n in owned),
-        target=max(total or 0, highest, top),
+        owned_main=sum(is_main(n) for n in owned) + sum(s == "owned" for s in split.values()),
+        owned_extra=len(extras),
+        split=split,
+        side_slots=sorted(reserved),
+        target=target - sum(n <= target * 1000 for n in reserved),
         target_known=total is not None,
         gaps=sorted(gaps),
-        next_number=(top + 1) * 1000,
+        next_number=next_number,
     )

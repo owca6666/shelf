@@ -37,7 +37,7 @@ function Row({ item, offer, onAdded }: { item: Item; offer?: Offer | null; onAdd
   const series = item.kind === "series";
   return (
     <li className="flex gap-4 p-4">
-      <div className="w-14 shrink-0"><Cover src={item.cover_url ?? offer?.cover_url ?? null} title={item.title} /></div>
+      <div className="w-14 shrink-0"><Cover audio={media === "audiobook"} src={item.cover_url ?? offer?.cover_url ?? null} title={item.title} /></div>
       <div className="min-w-0 flex-1 flex flex-col md:flex-row md:items-center gap-x-6 gap-y-3">
         <div className="min-w-0 flex-1">
           <p className="font-medium">{item.title}</p>
@@ -50,6 +50,7 @@ function Row({ item, offer, onAdded }: { item: Item; offer?: Offer | null; onAdd
         ) : (
           <div className="flex flex-wrap items-center gap-2">
             <select className="field w-auto text-sm" aria-label={`Type of ${item.title}`} value={media} onChange={(e) => setMedia(e.target.value)}>{Object.entries(MEDIA).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+            {media === "audiobook" && <p className="w-full text-sm text-muted">Check that this is the audio edition. For a different ISBN or release date, use Track audiobook in Upcoming.</p>}
             <button className="btn btn-sm" disabled={!!busy} onClick={() => add("wishlist")}><LuPlus size={14} />{busy === "wishlist" ? "Adding…" : series ? "Add series" : "Wishlist"}</button>
             {!series && <button className="btn btn-sm" disabled={!!busy} onClick={() => add("owned")}><LuCheck size={14} />{busy === "owned" ? "Adding…" : "I own it"}</button>}
           </div>
@@ -93,7 +94,7 @@ export function FindBooks() {
 
   return (
     <>
-      <PageHead title="Find books" sub="Any book, not only manga and light novels." />
+      <PageHead title="Find books" sub="Search by title, author or ISBN."><Link className="btn" to="/audiobooks">Find audiobook series</Link></PageHead>
       <form className="panel p-4 sm:p-5 mb-5" onSubmit={(e) => { e.preventDefault(); run(); }}>
         <Field label={by === "author" ? "Author" : "Title"} hint="An ISBN works here too">
           {(p) => (

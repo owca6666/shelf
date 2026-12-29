@@ -1,6 +1,6 @@
 # Shelf
 
-Keep track of your books, manga and light novels: what you own, which volumes are missing, what is coming out, and what you have spent. Runs on your own Windows PC or home server, and your library stays there.
+Keep track of your books, audiobooks, manga and light novels: what you own, which volumes are missing, what is coming out, and what you have spent. Runs on your own Windows PC or home server, and your library stays there.
 
 ![The dashboard, with totals, missing volumes and upcoming releases](docs/dashboard.png)
 
@@ -21,6 +21,12 @@ The app is in English. It starts set up for Poland (shops, złoty, Polish editio
 Everything is on the [Releases page](../../releases/latest).
 
 ### Windows 11
+
+The local Shelf-Windows-Setup.zip builds the interface during installation.
+Extract it to a writable folder and run Install Shelf.cmd. Setup downloads
+a temporary copy of Node.js and the web dependencies. It checks the Node.js
+archive before use and removes the temporary build tools afterwards.
+The regular Shelf-Windows.zip already includes the compiled interface.
 
 1. Download **Shelf-Windows.zip**, right-click it and choose **Extract All**.
 2. Open the extracted folder and run **Install Shelf**. If Windows says it protected your PC, choose **More info > Run anyway**; it says this because the app isn't signed.
@@ -97,6 +103,80 @@ When you add a series, Shelf looks for its volume list and brings in every volum
 - **When it isn't sure,** it shows the options and lets you choose.
 - **Once a day** it checks manga, light novels and any list you linked. Turn this off in Settings, or for one series with **Edit > Update automatically**. That also leaves it out of **Update all series**, but not of the buttons on its own page.
 - **Your entries win.** A date or ISBN you typed is never changed, and a volume you deleted is not added back by the daily check.
+
+## Dashboard and navigation
+
+The dashboard highlights your next dated release. Select **View details** to open its title, or scroll **Recently added** sideways to revisit your newest titles. Spending and gaps appear below. On desktop, **Audiobooks** opens audio releases directly. On phones, choose **Upcoming** and then **Audiobooks**. Expand **Shop links** on a book release to see the shops. Audiobooks show an Audible button.
+
+## Library groups and covers
+
+Open a volume, tick Mark as side story and save. It keeps its number,
+price and release date, but no longer counts toward main series progress
+or joins split audiobook parts. Clear the checkbox to restore automatic
+numbering. You can also mark several new volumes at once. CSV and JSON
+exports keep this choice in the side_story field.
+
+Library groups matching editions under one title in Grid and Table.
+Select the title to see each edition, or turn off Group editions to see
+separate entries. Ownership, spending and release dates stay separate.
+
+Shelf matches titles and authors, ignoring format labels such as (LN).
+A blank author can match when there is no conflicting author. Audiobooks
+keep their own artwork first, then use the same numbered book or light
+novel cover, then series artwork. A headphones badge marks recordings.
+This also works for existing entries without an ISBN.
+
+## Audiobooks
+
+When an audiobook has parts 3.1 and 3.2 and no separate volume 3, Shelf
+counts them together as volume 3. All consecutive parts must be owned for
+that volume to count as owned. The recordings keep their original numbers,
+dates and prices. A lone decimal such as 3.5 still counts as a side story.
+
+Expand Tracked series and choose Refresh all to check active audiobook
+series. Paused and dropped series are skipped. Use Refresh on a single row
+to check it separately. Settings > Updates > Update all series covers the
+whole library, including active audiobook series.
+
+Choose Mark series bought on a tracked row or a series page. Review the
+volumes and confirm the count. Undated volumes are included. Future releases
+and pre-orders are optional. This updates only the listed volumes in that
+edition. It keeps recorded prices and purchase dates, leaves unknown ones
+blank and does not place an order or mark the series complete.
+
+Audiobook releases show Audible UK directly. Shelf checks AudioSilo for
+the selected recording's UK ASIN in small batches when you track or refresh
+a series and during daily updates. Search Audible UK opens a title search
+when the recording has no UK match. Edit a volume to save a direct link.
+Saved links take priority. Other editions keep their usual shop links.
+
+Track series downloads available AudioSilo artwork in the background. No ISBN or matching book in your library is
+required. For older entries, use Refresh under Tracked series or Find covers
+on the series page. If artwork is missing, Shelf can also look up a book
+cover on Open Library by exact title and author. This can differ from the
+recording's artwork. Saved covers and audio release dates are preserved.
+
+### Follow a series by name
+
+1. Choose **Audiobooks** or **Find books > Find audiobook series**. Type a series name, book title or full Audible UK or US series link and select **Search**. Shelf extracts the name from a link and keeps a clean Audible link. A bare series ASIN has no name to search.
+2. Select **Preview**. Check the language and volume list. When there are several recordings, choose the narrator or edition you want.
+3. Select **Track series**. Shelf creates a separate audiobook series and puts the listed recordings on your wishlist. You can also use **Save to** to link an existing audiobook series without changing the volumes already entered. Expand **Tracked series** to see the latest and next releases and recent changes. Select the heading again to hide the list. **Refresh** checks one series even when automatic updates are paused.
+
+The daily update and **Update all series** check linked series for new numbered recordings and changed dates. Shelf keeps dates you entered, skips deleted volumes and leaves existing editions alone. Turn off **Update automatically** to pause or select **Unlink** to stop following. A full backup keeps these links. CSV and JSON transfer the books without the link.
+
+Shelf searches [AudioSilo Meta](https://meta.audiosilo.app/docs/api/) by title and checks its listening guide by series ID. It uses the catalogue's factual metadata. Unnumbered items, bundles with number ranges and entries without recordings are skipped. Coverage and dates vary by edition. **Check Audible UK** opens a search in your browser only when clicked. Shelf does not sign into Audible or check its prices.
+
+### Moving from Audiobook Series Tracker
+
+In **Audiobooks**, expand **Review subscriptions from Audiobook Series Tracker** and choose its exported `audiobook-subscriptions.csv`. Use **Search** beside a title, then **Preview** and **Track series**. This is a review list. The CSV contains summaries without volume numbers. Shelf uses the selected catalogue recordings for dates and titles. The original status and summary are displayed for reference only.
+
+### Add a release manually
+
+1. Open **Upcoming** and choose **Track audiobook**. Pick a standalone title, a new series or an existing audiobook series.
+2. Enter the title or volume number. Add the narrator, audio release date and recording identifiers if known. An Audible ASIN adds a product link only. Choose **Wishlist** or **Pre-order**, then **Track release**.
+3. Choose **Audiobooks** and **All** to see dated and unannounced recordings. Use **Set date** or **Edit** to update a release. Search by narrator in **Library**.
+
+You can keep the print edition under the same title. Each edition has its own dates, purchases and hidden releases. Use **Digital** for downloads and **Physical** for discs. Shelf can look up blank dates and covers by audiobook ISBN. The daily update rechecks upcoming wishlist and pre-order dates it filled from an audiobook ISBN. Dates you enter are kept. Shelf keeps print lists separate from audio releases. For imports use `media_type` = `audiobook` and the optional `narrator` column.
 
 ## Upcoming releases
 
@@ -194,6 +274,7 @@ cd web && npm install && npm run build && cd ..
 python -m uvicorn app.main:app --reload --port 8000
 python -m pytest
 python windows/package.py        # makes dist/Shelf-Windows.zip
+python windows/package.py --build-on-install  # makes dist/Shelf-Windows-Setup.zip without local npm
 ```
 
 Every push to `main` runs the tests, starts the Docker image, and installs and removes Shelf on a real Windows machine.
@@ -202,10 +283,11 @@ Every push to `main` runs the tests, starts the Docker image, and installs and r
 
 ## Privacy and the sites Shelf uses
 
-There is no tracking and no account. Shelf contacts these sites only to look things up, sending an ISBN (or the part of it that shows the publisher), a title or an author:
+Shelf has no analytics or required account. Lookups send a title, author, ISBN, publisher prefix or the catalogue identifier of a linked series.
 
 | Site | For |
 |---|---|
+| AudioSilo Meta | Audiobook series names, numbered recordings, narrators and release dates |
 | National Library of Poland, e-ISBN, Wikipedia | Volume lists, ISBNs and dates |
 | AniList, Open Library, Google Books (with your own key) | Authors, search and covers |
 | Świat Książki, Travelling Man, Books2Door | Covers, and prices when you ask |

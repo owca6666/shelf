@@ -2,12 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { MEDIA, Media, money, Month, monthName, Stats } from "./api";
 import { Seg } from "./ui";
 
-const KEYS: Media[] = ["light_novel", "manga", "other"];
-const COLOR: Record<Media, string> = { light_novel: "var(--s-ln)", manga: "var(--s-manga)", other: "var(--s-other)" };
+const KEYS: Media[] = Object.keys(MEDIA) as Media[];
+const COLOR: Record<Media, string> = { light_novel: "var(--s-ln)", manga: "var(--s-manga)", other: "var(--s-other)", audiobook: "var(--s-audio)" };
 type Row = Record<Media, number> & { label: string; tick: string; count: number };
 
 function rows(stats: Stats, mode: string, today: string): Row[] {
-  const blank = () => ({ light_novel: 0, manga: 0, other: 0, count: 0 });
+  const blank = () => ({ light_novel: 0, manga: 0, other: 0, audiobook: 0, count: 0 });
   if (mode === "year") {
     const by = new Map<string, any>();
     for (const m of stats.months) {

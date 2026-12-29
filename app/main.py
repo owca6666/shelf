@@ -25,7 +25,7 @@ from starlette.requests import Request
 from starlette.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
 
-from . import auth, books, config, covers, db, discover, domain, grouping, jobs, links, prices, providers, repo, seed, stats, transfer
+from . import audio, auth, books, config, covers, db, discover, domain, grouping, jobs, links, prices, providers, repo, seed, stats, transfer
 
 log = logging.getLogger("shelf")
 
@@ -144,7 +144,8 @@ def series_list(request, body):
     with db.write() as con:
         sid = repo.save_series(con, body)
         if str(body.get("range") or "").strip():
-            repo.add_range(con, sid, {"range": body["range"], "status": "owned"})
+            repo.add_range(con, sid, {"range": body["range"], "status": "owned",
+                                      "format": "digital" if body.get("media_type") == "audiobook" else "physical"})
         return repo.get_series(con, sid)
 
 
@@ -189,7 +190,9 @@ def volume_take_out(request, body):
 def volume_create(request, body):
     with db.write() as con:
         v = repo.get_volume(con, repo.save_volume(con, body))
-    return JSONResponse(v, background=BackgroundTask(jobs.top_up_covers, v["series_id"]) if v["isbn13"] else None)
+        lookup = v["isbn13"] or con.execute(
+            "SELECT 1 FROM series WHERE id=? AND media_type='audiobook'", (v["series_id"],)).fetchone()
+    return JSONResponse(v, background=BackgroundTask(jobs.top_up_covers, v["series_id"]) if lookup else None)
 
 
 def volume_item(request, body):
@@ -211,6 +214,11 @@ def volume_item(request, body):
 def purchase(request, body):
     with db.write() as con:
         return repo.get_volume(con, repo.purchase(con, body))
+
+
+def purchase_series(request, body):
+    with db.write() as con:
+        return {"updated": repo.purchase_series(con, request.path_params["id"], body)}
 
 
 def get_stats(request, body):
@@ -381,6 +389,44 @@ def lookup_series(request, body):
     return providers.search_series(q) if len(q) >= 2 else {"results": [], "problems": []}
 
 
+def refresh_audio(request, body):
+    if request.method == "GET":
+        return dict(jobs.audio_progress)
+    if not jobs.start_audio_refresh():
+        raise repo.Conflict("Another update is running. Try again when it finishes.")
+    return JSONResponse(dict(jobs.audio_progress), 202, background=BackgroundTask(jobs.refresh_audio))
+
+
+def audio_series(request, body):
+    try:
+        if request.method == "POST":
+            if "csv" in body:
+                return audio.subscriptions(body["csv"])
+            if "refresh" in body:
+                sid = body["refresh"]
+                if type(sid) is not int:
+                    raise ValueError("Choose a linked audiobook series")
+                with db.read() as con:
+                    row = con.execute("SELECT source FROM series WHERE id=? AND media_type='audiobook'", (sid,)).fetchone()
+                if not row or not row["source"]:
+                    raise ValueError("No linked audiobook series")
+                source = json.loads(row["source"])
+                guide = audio.CATALOG.call("guide", source["slug"])
+                if not guide:
+                    raise ValueError("This series is no longer available")
+                with db.write() as con:
+                    report = audio.apply(con, sid, guide, source, {}, manual=True)
+                return JSONResponse(report, background=BackgroundTask(jobs.top_up_covers, sid))
+            with db.write() as con:
+                saved = audio.track(con, body.get("token"), body.get("choices", {}),
+                                    body.get("target"), body.get("audible"))
+            return JSONResponse(saved, background=BackgroundTask(jobs.top_up_covers, saved["id"]))
+        q = request.query_params
+        return audio.preview(q["id"]) if "id" in q else audio.search(q.get("q", ""))
+    except providers.Unavailable as e:
+        raise ApiError(503, str(e)) from None
+
+
 def book_search(request, body):
     q = request.query_params
     with db.read() as con:
@@ -444,7 +490,7 @@ def series_covers(request, body):
     """Look for this series' missing covers now. Progress is at /lookup/refresh."""
     sid = request.path_params["id"]
     with db.read() as con:
-        n = sum(v["cover"] is None for v in repo.get_series(con, sid)["volumes"])
+        n = sum(v["cover"] is None or v.get("cover_fallback", False) for v in repo.get_series(con, sid)["volumes"])
     if not jobs.state["running"]:
         jobs.state.update(running=True, done=0, total=0, updated=0, message="")
     return JSONResponse({"missing": n}, 202, background=BackgroundTask(jobs.top_up_covers, sid))
@@ -463,6 +509,8 @@ def series_find(request, body):
     sid = request.path_params["id"]
     with db.read() as con:
         s, region, isbns = repo.get_series(con, sid), repo.get_settings(con)["region"], repo.isbns_of(con, sid)
+    if s["media_type"] == "audiobook":
+        raise ValueError("Use Add volumes with the audiobook ISBN or release date")
     if body.get("auto") is True:
         out = jobs.sync_series(sid, s["title"], s["media_type"], None)
         if out["status"] == "applied":
@@ -642,6 +690,7 @@ app = Starlette(
         r("/api/overview", overview),
         r("/api/series", series_list, "GET", "POST"),
         r("/api/series/{id:int}", series_item, "GET", "PATCH", "DELETE"),
+        r("/api/series/{id:int}/purchase", purchase_series, "POST"),
         r("/api/series/{id:int}/range", series_range, "POST"),
         r("/api/series/{id:int}/covers", series_covers, "POST"),
         r("/api/series/{id:int}/hide", series_hide, "POST"),
@@ -663,6 +712,8 @@ app = Starlette(
         r("/api/quit", quit_app, "POST"),
         Route("/api/window", windows.watch, methods=["GET"]),
         Route("/api/window", window_coming, methods=["POST"]),
+        r("/api/audio/refresh", refresh_audio, "GET", "POST"),
+        r("/api/audio/series", audio_series, "GET", "POST"),
         r("/api/books", book_search),
         r("/api/books/add", book_add, "POST"),
         r("/api/prices", prices_all, "POST"),

@@ -123,7 +123,7 @@ def missing(con, series_id: int | None = None, every: bool = False, followed: bo
     since = "9999" if every or series_id is not None else (date.today() - timedelta(days=7)).isoformat()
     rows = con.execute(
         "SELECT v.id, v.series_id, v.isbn13, v.number_milli, v.title AS volume_title, s.title, s.media_type, s.status, "
-        "s.total_volumes, s.source FROM volumes v JOIN series s ON s.id=v.series_id WHERE v.cover_file IS NULL "
+        "s.total_volumes, s.author, s.source FROM volumes v JOIN series s ON s.id=v.series_id WHERE v.cover_file IS NULL "
         "AND coalesce(v.cover_checked,'')<=?1 AND (?2 IS NULL OR s.id=?2) "
         "AND (NOT ?3 OR s.auto_update=1) ORDER BY s.title, v.number_milli", (since, series_id, followed))
     return [{**dict(r), "number": None if repo.is_single(r) else domain.format_number(r["number_milli"])} for r in rows]

@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { LuArrowUpRight, LuX } from "react-icons/lu";
+import { LuArrowUpRight, LuHeadphones, LuX } from "react-icons/lu";
 import { Series, StoreLink } from "./api";
 
 const BADGES: Record<string, [string, string]> = {
@@ -12,14 +12,21 @@ export function Badge({ kind }: { kind: string }) {
 }
 
 const HUES = [252, 212, 188, 162, 8, 344, 288, 26, 318, 230];
-export function Cover({ src, title, number }: { src: string | null; title: string; number?: string }) {
+export function Cover({ src, title, number, audio }: { audio?: boolean; src: string | null; title: string; number?: string }) {
   const [broken, setBroken] = useState("");
   let h = 0;
   for (const c of title) h = (h * 33 + c.charCodeAt(0)) >>> 0;
   return (
-    <div className="cover">
+    <div className="cover" data-audio={audio || undefined}>
+      {audio && <span className="audio-mark" role="img" aria-label="Audiobook"><LuHeadphones size="1em" /></span>}
       {src && broken !== src ? <img src={src} alt="" loading="lazy" onError={() => setBroken(src)} />
-        : <div className="cover-art" style={{ "--h": HUES[h % HUES.length] }} aria-hidden="true"><b>{title}</b>{number && <i>{number}</i>}</div>}
+        : <div className="cover-art" style={{ "--h": HUES[h % HUES.length] }} aria-hidden="true">
+            <svg viewBox="0 0 120 90" className="cover-motif">
+              <circle cx={h % 2 ? 81 : 43} cy="39" r="24" fill="currentColor" opacity=".56" />
+              {Array.from({ length: 9 }, (_, i) => <path key={i} fill="none" stroke="currentColor" strokeWidth="1.3"
+                d={`M-5 ${45+i*5} Q${20+h%50} ${82+i*4} 72 ${48+i*5} T130 ${44+i*5}`} />)}
+            </svg>
+            <b>{title}</b>{number && <i>{number}</i>}</div>}
     </div>
   );
 }
@@ -30,7 +37,7 @@ export function StoreLinks({ links, limit }: { links: StoreLink[]; limit?: numbe
     <div className="flex flex-wrap gap-1.5">
       {links.slice(0, limit).map((l) => (
         <a key={l.key} className="store" href={l.url} target="_blank" rel="noopener noreferrer"
-          title={l.kind === "search" ? `Search ${l.name}` : `Open on ${l.name}`}
+          title={l.key === "audible-uk" ? l.name : l.kind === "search" ? `Search ${l.name}` : `Open on ${l.name}`}
           onClick={(e) => e.stopPropagation()}>{l.name}<LuArrowUpRight size={12} aria-hidden="true" /></a>
       ))}
     </div>
@@ -44,12 +51,20 @@ export function Spines({ series }: { series: Series }) {
   if (target > 60)
     return <div className="h-1.5 rounded-full bg-raised overflow-hidden"><div className="h-full rounded-full bg-accent" style={{ width: `${(100 * owned) / target}%` }} /></div>;
   const state = new Map<number, string>();
-  for (const v of series.volumes)
+  for (const v of series.volumes) {
+    if (v.side_story) continue;
     if (v.status === "owned" || (v.status === "preorder" && state.get(v.number_milli) !== "owned")) state.set(v.number_milli, v.status);
+  }
+  const skipped = new Set(series.progress.side_slots);
+  const slots: number[] = [];
+  for (let n = 1000; slots.length < target; n += 1000) {
+    if (!skipped.has(n)) slots.push(n);
+  }
+  for (const [number, status] of Object.entries(series.progress.split ?? {})) state.set(Number(number), status);
   const gaps = new Set(series.gaps.map((g) => g.number_milli));
   return (
     <div className="spines" aria-hidden="true">
-      {Array.from({ length: target }, (_, i) => (i + 1) * 1000).map((n) => <span key={n} className={gaps.has(n) ? "gap" : state.get(n) ?? ""} />)}
+      {slots.map((n) => <span key={n} className={gaps.has(n) ? "gap" : state.get(n) ?? ""} />)}
     </div>
   );
 }
@@ -110,7 +125,7 @@ export function Empty({ title, children }: { title: string; children?: any }) {
 export function PageHead({ title, sub, children }: { title: string; sub?: any; children?: any }) {
   return (
     <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3 mb-5">
-      <div><h1 className="text-2xl font-semibold tracking-tight">{title}</h1>{sub && <p className="text-muted mt-0.5">{sub}</p>}</div>
+      <div><h1 className="page-title">{title}</h1>{sub && <p className="text-muted mt-0.5">{sub}</p>}</div>
       {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
     </div>
   );

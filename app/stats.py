@@ -4,7 +4,7 @@ from datetime import date, timedelta
 from . import domain
 from .repo import preorder_cost, virtual_volume
 
-MEDIA = ("light_novel", "manga", "other")
+MEDIA = ("light_novel", "manga", "other", "audiobook")
 
 
 def _bucket(volumes: list[dict]) -> dict:
@@ -89,21 +89,25 @@ def upcoming(library: list[dict], stores: list[dict], where: dict, today: date) 
     arrived, dated, nxt, hidden, finished = [], [], [], [], []
     iso = today.isoformat()
     for s in library:
-        head = {"series_id": s["id"], "series_title": s["title"], "media_type": s["media_type"], "cover": s["cover"],
+        # Audio volumes already have their exact fallback. The card may show another recording.
+        default_cover = None if s["media_type"] == "audiobook" else s["cover"]
+        head = {"series_id": s["id"], "series_title": s["title"], "media_type": s["media_type"], "cover": s.get("next_cover", s["cover"]),
                 "single": s["single"]}
         listed = set()
-        held = {v["number_milli"] for v in s["volumes"] if v["status"] == "owned"}
+        held = {v["number_milli"] for v in s["volumes"] if v["status"] == "owned" and not v.get("side_story")}
         for v in s["volumes"]:
             if not _follows(s, v):
                 continue
             put = hidden.append if v["number"] in s["hidden"] else None
-            row = {**head, **v, "volume_id": v["id"], "cover": v["cover"] or s["cover"], "recorded": True}
+            row = {**head, **v, "volume_id": v["id"], "cover": v["cover"] or default_cover, "recorded": True}
             if v["release_date"] and v["release_date"] >= iso:
                 row["days"] = (date.fromisoformat(v["release_date"]) - today).days
                 (put or dated.append)(row)
             elif v["status"] == "preorder" and v["release_date"]:
                 (put or arrived.append)(row)
-            elif v["status"] == "preorder":
+            elif v["status"] == "preorder" or (
+                s["media_type"] == "audiobook" and v["status"] == "wishlist" and not v["release_date"]
+            ):
                 (put or nxt.append)(row)
             else:
                 continue
@@ -112,17 +116,17 @@ def upcoming(library: list[dict], stores: list[dict], where: dict, today: date) 
             continue
         n = s["progress"]["next_number_milli"]
         past_end = n // 1000 > (s["total_volumes"] or 0) and s["total_volumes"] is not None
-        if n in listed or (past_end and s["status"] != "ongoing"):
+        if n in listed or str(n) in s["progress"].get("split", {}) or (past_end and s["status"] != "ongoing"):
             continue
         rec = next((v for v in s["volumes"] if v["number_milli"] == n), None)
         # Nothing more is coming, or you already have all of it.
         done = past_end or (s["status"] == "completed" and not s["single"])
         put = finished if done else hidden if domain.format_number(n) in s["hidden"] else nxt
         if rec:
-            put.append({**head, **rec, "volume_id": rec["id"], "cover": rec["cover"] or s["cover"], "recorded": True})
+            put.append({**head, **rec, "volume_id": rec["id"], "cover": rec["cover"] or default_cover, "recorded": True})
         else:
             put.append({**head, **virtual_volume(s, n, stores, where), "recorded": False, "status": None,
-                        "release_date": None, "price_paid": None, "rrp": None, "format": "physical",
+                        "release_date": None, "price_paid": None, "rrp": None, "format": "digital" if s["media_type"] == "audiobook" else "physical",
                         "currency": None, "unannounced": past_end})
     dated.sort(key=lambda r: (r["release_date"], r["series_title"].lower(), r["number_milli"]))
     arrived.sort(key=lambda r: r["release_date"], reverse=True)

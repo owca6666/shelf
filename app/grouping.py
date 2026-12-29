@@ -84,7 +84,7 @@ def take_out(con, volume_id: int) -> int:
     book = {"title": secrets.token_hex(16), "media_type": s["media_type"], "status": "completed", "total_volumes": 1,
             "author": s["author"], "publisher": s["publisher"], "auto_update": s["auto_update"]}
     sid = repo.save_series(con, book)
-    con.execute(f"UPDATE volumes SET series_id=?, number_milli=1000, title='', {repo.TOUCH} WHERE id=?", (sid, volume_id))
+    con.execute(f"UPDATE volumes SET series_id=?, number_milli=1000, side_story=0, title='', {repo.TOUCH} WHERE id=?", (sid, volume_id))
     if not left:
         repo.delete(con, "series", s["id"])
     repo.save_series(con, {"title": title}, sid)

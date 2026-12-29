@@ -86,7 +86,14 @@ def migrate() -> None:
             snapshot(config.BACKUPS_DIR / f"pre-migration-{current:04d}.db")
         for n, path in pending:
             try:
-                con.executescript(f"BEGIN IMMEDIATE;\n{path.read_text("utf-8")}\nPRAGMA user_version={n};\nCOMMIT;")
+                # Rebuilding series with foreign keys enabled would cascade-delete its volumes.
+                if n == 8:
+                    con.execute("PRAGMA foreign_keys=OFF")
+                con.executescript(f"BEGIN IMMEDIATE;\n{path.read_text('utf-8')}\nPRAGMA user_version={n};")
+                if n == 8 and con.execute("PRAGMA foreign_key_check").fetchone():
+                    raise sqlite3.IntegrityError("Broken reference after rebuilding series")
+                con.commit()
+                con.execute("PRAGMA foreign_keys=ON")
             except BaseException:
                 if con.in_transaction:
                     con.execute("ROLLBACK")

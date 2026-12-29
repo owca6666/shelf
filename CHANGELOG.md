@@ -2,6 +2,15 @@
 
 The section for each version becomes the notes of its release.
 
+## 1.14.0
+
+- Track audiobook releases by series, choose a narrator and see upcoming recordings. Search AudioSilo Meta by title or paste an Audible series link. Refresh one series or all active audiobook series.
+- Open the matching Audible UK recording when available, or search by title. Shelf downloads available covers and can reuse artwork from matching books and light novels.
+- The redesigned Library groups matching editions under one title. Each edition keeps its own purchases, spending and release dates. Turn off **Group editions** to see them separately.
+- Mark a series bought after reviewing the volumes. Future releases and pre-orders are optional.
+- Split audiobooks such as 3.1 and 3.2 count together for progress. Mark side stories manually in the volume editor, or when adding multiple volumes.
+- Windows and Docker share the same updates. Make a full backup before upgrading. Shelf upgrades the library automatically on first start.
+
 ## 1.13.2
 
 - Special editions, such as "Grimoire Edition", "Deluxe" or "Omnibus", are no longer filled in automatically from the ordinary edition's volume list. **Find volumes** still offers that list, so you can choose it yourself.

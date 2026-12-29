@@ -64,8 +64,6 @@ function Find-Python {
 function Install-Shelf {
     Write-Host ''
     Write-Host 'Installing Shelf' -ForegroundColor Magenta
-    Stop-Shelf
-
     $python = Find-Python
     if (-not $python) {
         Say 'Shelf needs Python, which is free. Installing it for you...'
@@ -80,13 +78,14 @@ function Install-Shelf {
     }
     Say "Using $python"
 
-    Say 'Copying the app...'
-    New-Item -ItemType Directory -Force -Path $Home2 | Out-Null
-    if (Test-Path -LiteralPath $App) { Remove-Item -LiteralPath $App -Recurse -Force }
-    New-Item -ItemType Directory -Force -Path $App | Out-Null
-    foreach ($item in 'app', 'web', 'shelf_windows.py', 'requirements.txt', 'shelf.ico') {
-        Copy-Item -LiteralPath (Join-Path $Source $item) -Destination $App -Recurse -Force
+    $builder = Join-Path $Source 'build_web.py'
+    if (Test-Path -LiteralPath $builder) {
+        if ((Invoke-Program $python @('-I', $builder)) -ne 0) {
+            throw 'Could not build the interface. Check your connection to nodejs.org and registry.npmjs.org and run Install Shelf again.'
+        }
     }
+    Stop-Shelf
+    New-Item -ItemType Directory -Force -Path $Home2 | Out-Null
 
     Say 'Preparing the parts it needs (this takes a minute the first time)...'
     $venvPython = Join-Path $Venv 'Scripts\python.exe'
@@ -99,8 +98,15 @@ function Install-Shelf {
         if ((Invoke-Program $python @('-m', 'venv', $Venv)) -ne 0) { throw 'Python could not set up a folder for Shelf.' }
     }
     $code = Invoke-Program $venvPython @('-m', 'pip', 'install', '--quiet', '--disable-pip-version-check', '--only-binary', ':all:',
-        '-r', (Join-Path $App 'requirements.txt'))
+        '-r', (Join-Path $Source 'requirements.txt'))
     if ($code -ne 0) { throw 'The parts Shelf needs could not be downloaded. Check your internet connection and run this again.' }
+
+    Say 'Copying the app...'
+    if (Test-Path -LiteralPath $App) { Remove-Item -LiteralPath $App -Recurse -Force }
+    New-Item -ItemType Directory -Force -Path $App | Out-Null
+    foreach ($item in 'app', 'web', 'shelf_windows.py', 'requirements.txt', 'shelf.ico') {
+        Copy-Item -LiteralPath (Join-Path $Source $item) -Destination $App -Recurse -Force
+    }
 
     Say 'Adding shortcuts...'
     $shell = New-Object -ComObject WScript.Shell
