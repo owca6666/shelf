@@ -76,13 +76,14 @@ export function Library() {
         {by === "titles" && series.some(isOneBook) && <button className="btn" aria-pressed={picking} onClick={() => (picking ? stop() : setPicking(true))}><LuLayers size={15} />{picking ? "Cancel" : "Make a series"}</button>}
         {by === "titles" && <Seg label="View" value={view} onChange={setView} options={[["grid", <><LuLayoutGrid size={15} />Grid</>], ["table", <><LuList size={15} />Table</>]]} />}
       </PageHead>
-      <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2 mb-5">
+      <div className="filter-strip grid grid-cols-2 sm:flex sm:flex-wrap gap-2 mb-5">
         <input className="field col-span-2 sm:w-56" type="search" placeholder="Title, author or narrator" aria-label="Title, author or narrator" value={f.q} onChange={set("q")} />
         <select className="field sm:w-auto" aria-label="Type" value={f.type} onChange={set("type")}><option value="">All types</option>{Object.entries(MEDIA).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
         <select className="field sm:w-auto" aria-label="Status" value={f.status} onChange={set("status")}><option value="">Any status</option><option value="ongoing">Ongoing</option><option value="completed">Completed</option><option value="hiatus">Hiatus</option><option value="dropped">Dropped</option></select>
         <select className="field sm:w-auto sm:max-w-48" aria-label="Publisher" value={f.publisher} onChange={set("publisher")}><option value="">All publishers</option>{publishers.map((p) => <option key={p}>{p}</option>)}</select>
         <select className="field sm:w-auto" aria-label="Sort by" value={sort} onChange={(e) => setSort(e.target.value)}><option value="title">Title</option><option value="progress">Most complete</option><option value="spent">Most spent</option><option value="added">Newest added</option></select>
         <label className="flex items-center gap-2 px-1 text-sm font-medium"><input type="checkbox" className="size-4 accent-[var(--accent-fill)]" checked={f.gaps} onChange={set("gaps")} />Has gaps</label>
+        {filtered && <button className="btn btn-sm self-center" onClick={() => setF({ q: "", type: "", status: "", publisher: "", gaps: false })}>Clear filters</button>}
       </div>
       {!shown.length ? (
         <Empty title={filtered ? "Nothing matches" : "No books yet"}>{filtered ? <button className="btn mt-3" onClick={() => setF({ q: "", type: "", status: "", publisher: "", gaps: false })}>Clear filters</button> : <button className="btn btn-primary mt-3" onClick={() => open({ kind: "add", tab: "series" })}><LuPlus size={16} />Add a series</button>}</Empty>
@@ -101,9 +102,9 @@ export function Library() {
           </table>
         </div>
       ) : (
-        <ul className="grid gap-x-4 gap-y-7 grid-cols-2 sm:grid-cols-[repeat(auto-fill,minmax(170px,1fr))]">
+        <ul className="book-grid grid gap-x-4 gap-y-7 grid-cols-2 sm:grid-cols-[repeat(auto-fill,minmax(170px,1fr))]">
           {shown.map((s) => (
-            <li key={s.id}>
+            <li key={s.id} data-media={s.media_type}>
               {picking ? (
                 <button type="button" className={`group block w-full text-left rounded-md ${isOneBook(s) ? "" : "opacity-40"}`} disabled={!isOneBook(s)} aria-pressed={picked.includes(s.id)} onClick={() => toggle(s)}>
                   <span className={`block relative rounded-md ${picked.includes(s.id) ? "outline-3 outline-accent outline-offset-2" : ""}`}><Cover src={s.cover} title={s.title} />

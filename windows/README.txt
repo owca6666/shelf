@@ -48,6 +48,12 @@ AUTHORS
 Library > Authors lists everyone on your shelf. Click a name anywhere to see
 all their books and series.
 
+DASHBOARD AND NAVIGATION
+Click View details to open the next release. Scroll Recently added sideways
+to see more titles. Spending and gaps appear below. Click Audiobooks in the
+sidebar, or Upcoming then Audiobooks in a narrow window. Expand Shop links
+on a release to see the shops.
+
 AUDIOBOOKS
 1. Open Upcoming and click Track audiobook. Choose a standalone title, a new
    series or an existing audiobook series.

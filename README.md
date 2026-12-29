@@ -98,6 +98,10 @@ When you add a series, Shelf looks for its volume list and brings in every volum
 - **Once a day** it checks manga, light novels and any list you linked. Turn this off in Settings, or for one series with **Edit > Update automatically**. That also leaves it out of **Update all series**, but not of the buttons on its own page.
 - **Your entries win.** A date or ISBN you typed is never changed, and a volume you deleted is not added back by the daily check.
 
+## Dashboard and navigation
+
+The dashboard highlights your next dated release. Select **View details** to open its title, or scroll **Recently added** sideways to revisit your newest titles. Spending and gaps appear below. On desktop, **Audiobooks** opens audio releases directly. On phones, choose **Upcoming** and then **Audiobooks**. Expand **Shop links** on a release to see the shops.
+
 ## Audiobooks
 
 1. Open **Upcoming** and choose **Track audiobook**. Pick a standalone title, a new series or an existing audiobook series.

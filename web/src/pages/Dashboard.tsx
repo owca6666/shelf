@@ -1,12 +1,13 @@
-import { countdown, Format, MEDIA, Media, money, plural, shortDate } from "../api";
+import { LuHeadphones, LuCalendarClock, LuLibrary, LuPlus } from "react-icons/lu";
+import { bookName, countdown, Format, MEDIA, Media, money, plural, shortDate } from "../api";
 import { SpendChart } from "../chart";
 import { Link, useApp, useData } from "../state";
-import { Badge, Cover, Empty, PageHead, StoreLinks } from "../ui";
+import { Badge, Cover, PageHead, StoreLinks } from "../ui";
 import { loadSample } from "./Settings";
 
 function Kpi({ label, value, sub, to }: { label: string; value: any; sub: any; to: string }) {
   return (
-    <Link to={to} className="panel p-4 sm:p-5 block hover:border-line-strong transition-colors">
+    <Link to={to} className="shelf-stat">
       <p className="text-sm text-muted">{label}</p>
       <p className="text-2xl sm:text-[1.9rem] leading-tight font-semibold tracking-tight mt-1.5">{value}</p>
       <p className="text-sm text-muted mt-1">{sub}</p>
@@ -18,17 +19,25 @@ export function Dashboard() {
   const app = useApp(), { stats: s, upcoming, series } = useData(), cur = s.currency;
   if (!series.length)
     return (
-      <Empty title="Your shelf is empty">
-        <p>Add a series and type the volumes you own, such as 1-6, 8-10. Shelf finds the rest, with ISBNs and release dates.</p>
-        <div className="flex flex-wrap justify-center gap-2 mt-5">
-          <button className="btn btn-primary" onClick={() => app.open({ kind: "add", tab: "series" })}>Add your first series</button>
-          <Link to="/find" className="btn">Find books by author</Link>
-          <button className="btn" onClick={() => loadSample(app)}>Try sample data</button>
-          <Link to="/settings" className="btn">Import a file</Link>
+      <div className="onboarding">
+        <section className="spotlight">
+          <div className="spot-copy">
+            <h1>Welcome to Shelf</h1>
+            <p>Start with a book you own or a release you want to follow.</p>
+            <Link to="/find" className="spot-link">Find a book</Link>
+          </div>
+        </section>
+        <div className="start-actions">
+          <button onClick={() => app.open({ kind: "add", tab: "series" })}><LuPlus />Add a series</button>
+          <Link to="/audiobooks"><LuHeadphones />Track audiobooks</Link>
+          <Link to="/settings"><LuLibrary />Import a collection</Link>
         </div>
-      </Empty>
+        <button className="btn" onClick={() => loadSample(app)}>Try sample data</button>
+      </div>
     );
-  const soon = [...upcoming.arrived, ...upcoming.dated].slice(0, 5);
+  const featured = upcoming.dated[0];
+  const recent = [...series].sort((a, b) => b.id - a.id).slice(0, 10);
+  const soon = [...upcoming.arrived, ...upcoming.dated.slice(1)].slice(0, 5);
   const gaps = series.filter((x) => x.status !== "dropped").flatMap((x) => x.gaps.map((g) => ({ g, x })));
   const top = s.by_series.filter((r) => r.spent).slice(0, 5), most = top[0]?.spent ?? 1;
   const splits: [string, any][] = [
@@ -37,14 +46,46 @@ export function Dashboard() {
   ];
   return (
     <>
-      <PageHead title="Dashboard" />
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-3">
+      <PageHead title="Dashboard">
+        <Link to="/audiobooks" className="btn"><LuHeadphones size={16} />Audiobooks</Link>
+      </PageHead>
+      <section className="spotlight">
+        {featured ? <>
+          <Link to={`/series/${featured.series_id}`} className="featured-cover" data-media={featured.media_type} aria-label={featured.series_title}>
+            <Cover src={featured.cover} title={featured.series_title} number={featured.single ? undefined : featured.number} />
+          </Link>
+          <div className="spot-copy">
+            <span className="eyebrow"><LuCalendarClock size={15} />Next release &middot; {countdown(featured.days ?? 0)}</span>
+            <h2>{bookName(featured.series_title, featured.number, featured.single)}</h2>
+            <p>{featured.status === "preorder" && <>Pre-order &middot; </>}{shortDate(featured.release_date)} &middot; {MEDIA[featured.media_type]}{featured.narrator && <> &middot; Read by {featured.narrator}</>}</p>
+            <Link to={`/series/${featured.series_id}`} className="spot-link">View details <span aria-hidden="true">&rarr;</span></Link>
+          </div>
+        </> : <div className="spot-copy">
+          <span className="eyebrow"><LuCalendarClock size={15} />Release calendar</span>
+          <h2>{upcoming.arrived.length ? "Your pre-orders are out" : "Plan your next release"}</h2>
+          <p>{upcoming.arrived.length ? "Review released pre-orders and mark your purchases." : "Set a date for a volume or track an audiobook."}</p>
+          <Link className="spot-link" to="/upcoming">Open upcoming releases &rarr;</Link>
+        </div>}
+      </section>
+      <div className="stat-band">
         <Kpi to="/library" label="Total spent" value={money(s.spent, cur)} sub={<>{s.preorders.committed ? `plus ${money(s.preorders.committed, cur)} in pre-orders` : `${money(s.average, cur)} per volume`}{s.other_currencies.filter((o) => o.spent).map((o) => <span key={o.currency} className="block">and {money(o.spent, o.currency)}</span>)}</>} />
         <Kpi to="/library" label="Books owned" value={s.owned_count.toLocaleString("en-GB")} sub={`across ${plural(series.length, "title")}`} />
         <Kpi to="/library" label="Series completion" value={`${s.completion.percent}%`} sub={`${s.completion.series_complete} of ${s.completion.series_count} complete`} />
         <Kpi to="/upcoming" label="Upcoming releases" value={s.upcoming_count} sub={upcoming.dated[0] ? `next ${shortDate(upcoming.dated[0].release_date)}` : "nothing dated yet"} />
       </div>
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 items-start">
+      <section className="recent">
+        <div className="section-heading"><h2>Recently added</h2><Link to="/library">View library &rarr;</Link></div>
+        <ul className="cover-strip" aria-label="Recently added titles" tabIndex={0}>
+          {recent.map((x) => <li key={x.id} data-media={x.media_type}>
+            <Link to={`/series/${x.id}`}>
+              <div className="cover-slot"><Cover src={x.cover} title={x.title} /></div>
+              <strong>{x.title}</strong>
+              <span>{x.media_type === "audiobook" && <LuHeadphones size={13} />}{MEDIA[x.media_type]}</span>
+            </Link>
+          </li>)}
+        </ul>
+      </section>
+      <div className="dashboard-lower grid grid-cols-1 lg:grid-cols-3 gap-3 items-start">
         <div className="lg:col-span-2 min-w-0 space-y-3">
         <SpendChart stats={s} today={upcoming.today} />
         <section className="panel p-4 sm:p-5">
@@ -63,7 +104,7 @@ export function Dashboard() {
         </div>
         <div className="min-w-0 space-y-3">
         <section className="panel p-4 sm:p-5">
-          <div className="flex items-center justify-between mb-2"><h2 className="font-semibold">Release radar</h2><Link to="/upcoming" className="text-sm text-accent font-medium">See all</Link></div>
+          <div className="flex items-center justify-between mb-2"><h2 className="font-semibold">Other releases</h2><Link to="/upcoming" className="text-sm text-accent font-medium">See all</Link></div>
           {soon.length ? (
             <ul className="divide-y divide-line">
               {soon.map((r) => (
@@ -74,10 +115,10 @@ export function Dashboard() {
                 </li>
               ))}
             </ul>
-          ) : <p className="text-muted text-sm">Open a series and use Find volumes to bring in its release dates.</p>}
+          ) : <p className="text-muted text-sm">No other dated releases or overdue pre-orders.</p>}
         </section>
         <section className="panel p-4 sm:p-5">
-          <h2 className="font-semibold mb-3">Where it went</h2>
+          <h2 className="font-semibold mb-3">Spending breakdown</h2>
           <table className="w-full text-sm tabular-nums mb-4">
             <thead><tr className="text-muted text-left"><th className="font-normal pb-1">Books</th><th className="font-normal text-right pb-1">Spent</th><th className="font-normal text-right pb-1">Each</th></tr></thead>
             <tbody>{splits.map(([name, b]) => <tr key={name}><td className="py-1">{name} <span className="text-muted">{b.count}</span></td><td className="text-right">{money(b.spent, cur)}</td><td className="text-right text-muted">{money(b.average, cur)}</td></tr>)}</tbody>

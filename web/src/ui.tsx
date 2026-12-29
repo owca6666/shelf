@@ -19,7 +19,13 @@ export function Cover({ src, title, number }: { src: string | null; title: strin
   return (
     <div className="cover">
       {src && broken !== src ? <img src={src} alt="" loading="lazy" onError={() => setBroken(src)} />
-        : <div className="cover-art" style={{ "--h": HUES[h % HUES.length] }} aria-hidden="true"><b>{title}</b>{number && <i>{number}</i>}</div>}
+        : <div className="cover-art" style={{ "--h": HUES[h % HUES.length] }} aria-hidden="true">
+            <svg viewBox="0 0 120 90" className="cover-motif">
+              <circle cx={h % 2 ? 81 : 43} cy="39" r="24" fill="currentColor" opacity=".56" />
+              {Array.from({ length: 9 }, (_, i) => <path key={i} fill="none" stroke="currentColor" strokeWidth="1.3"
+                d={`M-5 ${45+i*5} Q${20+h%50} ${82+i*4} 72 ${48+i*5} T130 ${44+i*5}`} />)}
+            </svg>
+            <b>{title}</b>{number && <i>{number}</i>}</div>}
     </div>
   );
 }
@@ -110,7 +116,7 @@ export function Empty({ title, children }: { title: string; children?: any }) {
 export function PageHead({ title, sub, children }: { title: string; sub?: any; children?: any }) {
   return (
     <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3 mb-5">
-      <div><h1 className="text-2xl font-semibold tracking-tight">{title}</h1>{sub && <p className="text-muted mt-0.5">{sub}</p>}</div>
+      <div><h1 className="page-title">{title}</h1>{sub && <p className="text-muted mt-0.5">{sub}</p>}</div>
       {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
     </div>
   );
