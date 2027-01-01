@@ -35,7 +35,7 @@ def sync_series(series_id: int, title: str, media: str, source: dict | None) -> 
     if source:
         found = discover.reload(source, isbns)
         if not found:
-            return {"status": "none", "problems": ["Its volume list has moved. Use Find volumes to link it again."]}
+            return {"status": "none", "problems": ["Its volume list has moved. Use Find volumes to link it again"]}
         with db.write() as con:
             return {"status": "applied", "report": discover.apply(con, series_id, found, {**source, "media": found["media"]}, add_all=False)}
     candidates, problems = discover.find(title, media, region, auto=True, isbns=isbns)

@@ -76,3 +76,23 @@ def test_export_and_import_keep_it(api):
     ok(api.delete(f"/api/series/{sid}"))
     ok(api.post("/api/import?filename=a.json", content=data))
     assert names(api, "hidden") == [("A", "2")]
+
+
+def test_recently_released(api):
+    """The last 90 days, newest first, with what you own. Pre-orders have their own list, and finished series stay out."""
+    def add(title, number, owned, days, **fields):
+        s = next((x for x in ok(api.get("/api/series")) if x["title"] == title), None) or ok(api.post("/api/series", json={"title": title, **fields}))
+        ok(api.post("/api/volumes", json={"series_id": s["id"], "number": number, "status": owned, "release_date": (date.today() + timedelta(days=days)).isoformat()}))
+        return s["id"]
+    a = add("A", 1, "owned", -91)
+    add("A", 2, "owned", -90), add("A", 3, "wishlist", -1), add("A", 4, "preorder", -2), add("A", 5, "wishlist", 0)
+    add("Done", 1, "owned", -5, status="completed", total_volumes=3)
+    add("Dropped", 1, "wishlist", -5, status="dropped")
+    add("Single", 1, "owned", -7, status="completed", total_volumes=1)
+    assert names(api, "recent") == [("A", "3"), ("Single", "1"), ("A", "2")]
+    assert [r["days"] for r in ok(api.get("/api/upcoming"))["recent"]] == [-1, -7, -90]
+    assert names(api, "arrived") == [("A", "4")] and names(api, "dated") == [("A", "5")]
+    ok(api.post(f"/api/series/{a}/hide", json={"number": 3, "hidden": True}))
+    assert names(api, "recent") == [("Single", "1"), ("A", "2")] and names(api, "hidden") == [("A", "3")]  # so it can come back
+    ok(api.post(f"/api/series/{a}/hide", json={"number": 3, "hidden": False}))
+    assert names(api, "recent")[0] == ("A", "3") and names(api, "hidden") == []

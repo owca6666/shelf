@@ -1,8 +1,8 @@
 # Shelf: notes for Claude Code
 
-Tracker for books, manga and light novels: series, missing volumes, spending, upcoming releases, prices.
+Tracker for books, manga, light novels and audiobooks: series, missing volumes, spending, upcoming releases, prices.
 One codebase, two versions: a **Windows 11 app** and a **Docker image** (used through Portainer).
-Repository: https://github.com/owca6666/shelf (public). State when written: **1.13.2**, 26 December 2026, 186 tests passing.
+Repository: https://github.com/owca6666/shelf (public). State when written: **1.15.0**, 1 January 2027, 213 tests passing.
 `README.md` is the user guide. This file is what you need to change the code.
 
 ## Rules from the owner
@@ -48,11 +48,13 @@ A push that keeps the same version is only tested, unless that version's release
 | `repo.py` | Reads and writes; `series_out` and `volume_out` shape what the API returns |
 | `domain.py` | Volume numbers, ranges, money, ISBNs, gaps and progress |
 | `models.py` | Validation. A field added to `SeriesIn` or `VolumeIn` also needs a migration |
-| `stats.py` | Dashboard totals and Upcoming; `_follows` decides which recorded volumes count as upcoming, and `upcoming` adds the next one to get |
+| `stats.py` | Dashboard totals and Upcoming; `_follows` decides which recorded volumes count as upcoming, and `upcoming` adds the next one to get and `recent`, the last 90 days (`RECENT`) |
 | `db.py` | Connections, migrations and database backups |
 | `jobs.py` | Daily update, cover lookups, price check, progress in `state` |
 | `discover.py`, `poland.py`, `wiki.py` | Finding volume lists and applying them |
 | `books.py` | Find books |
+| `audio.py` | Audiobook series from AudioSilo Meta: search, preview, tracking, Audible UK links |
+| `editions.py` | Groups matching titles for display and lends covers to audiobooks. Never saves either |
 | `prices.py` | Swiat Ksiazki, Travelling Man, Books2Door |
 | `pictures.py` | Covers by title: Yatta and Swiat Ksiazki |
 | `covers.py` | Cover downloads and files. Has its own download code, which refuses private addresses |
@@ -60,9 +62,9 @@ A push that keeps the same version is only tested, unless that version's release
 | `grouping.py`, `transfer.py`, `links.py` | Books into series and out; import and export; shop links and regions |
 | `auth.py`, `config.py`, `seed.py` | Login; `VERSION` and environment settings; sample data |
 
-**Frontend** (`web/src/`): React, TypeScript and Tailwind, bundled by our own `build.mjs` (esbuild plus Tailwind's `compile`). No UI or chart library. `state.tsx` holds the data and routing, `forms.tsx` the side panels, `ui.tsx` shared parts, `pages/` the screens.
+**Frontend** (`web/src/`): React, TypeScript and Tailwind, bundled by our own `build.mjs` (esbuild plus Tailwind's `compile`). No UI or chart library. `state.tsx` holds the data and routing, `forms.tsx` the side panels, `ui.tsx` shared parts, `pages/` the screens. `NextToGet.tsx` and `Upcoming.tsx` share rows; `undated` decides which of the two lists a volume without a date. `AudioSearch.tsx` is the top of the Audiobooks page, `BuySeries.tsx` is **Mark series bought**.
 
-**Windows:** `shelf_windows.py` runs the server on 127.0.0.1, port 8420 to 8429, and opens Edge with `--app`. `windows/setup.ps1` installs to `%LOCALAPPDATA%\Shelf`. Library in `data`, log in `shelf.log`.
+**Windows:** `shelf_windows.py` runs the server on 127.0.0.1, port 8420 to 8429, and opens Edge with `--app`. `windows/setup.ps1` installs to `%LOCALAPPDATA%\Shelf`. Library in `data`, log in `shelf.log`. `package.py --build-on-install` makes a local test package that downloads Node on the PC and builds the screens there; releases don't use it.
 
 ## Things that are easy to break
 
@@ -72,6 +74,9 @@ A push that keeps the same version is only tested, unless that version's release
 - **What the user typed wins.** `auto_date` records a date Shelf filled in; only those may be changed. `source.seen` stops the daily check from adding back a deleted volume.
 - **Migrations** are numbered files in `app/migrations`, run in order, with a database copy made first. Never edit a released one; add the next number. `test_discover.py` rebuilds an old database, so new columns or tables on existing data must be dropped there too.
 - **Special editions** (`discover.EDITION`) have their own ISBNs and numbering, so the ordinary edition's list is only offered for them, never used automatically.
+- **Audiobooks** (`media_type = 'audiobook'`) never use print lists, print dates or title covers. `source.recordings` ties each number to a work, a recording and a volume: a refresh must never switch narrator, add back a deleted volume or change a typed date.
+- **Split audiobooks:** 3.1 and 3.2 without a 3 count together as volume 3 (`domain.audiobook_parts`), for audiobooks only. `side_story` is set by hand and keeps a volume out of progress and gaps.
+- **Migration 8** rebuilds `series`, so `db.migrate` turns foreign keys off for it; otherwise every volume would be deleted. A later migration that rebuilds a table needs the same.
 - **`auto_update = 0`** leaves a series out of the daily update and "Update all series". Buttons on its own page still work.
 - **`hidden_releases`** is kept by series and number, because the next volume may have no record. A trigger moves it when a volume is renumbered or moved.
 - **Swiat Ksiazki returns unrelated books for ISBNs it doesn't know.** Always check with `same_book` (ISBN search) or the stricter `same_name` (title search).
@@ -96,7 +101,9 @@ Checked in December 2026; check again before relying on it:
 - **Empik, Gildia, Tantis:** showed bot checks. Links only.
 - **e-ISBN:** use only its documented API (`api.xml`, no login), by ISBN or by a publisher's ISBN `prefix`. Its website search answers programs with "400 zapytanie należy wykonać ze strony": don't work around that. Some publishers register books months ahead (J.P. Fantastica), others only at release (Studio JG).
 - **Wikipedia:** 10 requests a minute without contact details in the User-Agent, 200 with them. Shelf gives none, so `discover.Wikipedia.pace` keeps it to 9, and the daily update to 6. A contact address would be public to Wikipedia: ask the owner first.
-- **Google Books:** gives no quota without a key, so it is skipped when there is none.
+- **AudioSilo Meta:** open data with a public API and no login; its `robots.txt` allows access. `audio.CATALOG.pace` keeps it to 30 requests a minute, and updates to 12.
+- **Audible:** links only. A pasted series link is read for its title and never opened by Shelf.
+- **Google Books:** gives no quota without a key, so it is skipped when there is none. Lists that come from it then can't be updated, and the update says so.
 
 ## Not verified yet
 

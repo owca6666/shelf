@@ -333,7 +333,7 @@ def save_volume(con, data: dict, vid: int | None = None) -> int:
     try:
         if vid is None:
             return _insert(con, "volumes", {"series_id": data["series_id"], **values})
-        if values["release_date"] != old["release_date"] or values["isbn13"] != old["isbn13"]:
+        if values["release_date"] != old["release_date"]:  # you typed it, so Shelf no longer changes it
             values["auto_date"] = None
         _update(con, "volumes", vid, values)
         if values["isbn13"] != old["isbn13"]:  # a price belongs to one edition

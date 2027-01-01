@@ -2,6 +2,14 @@
 
 The section for each version becomes the notes of its release.
 
+## 1.15.0
+
+- **Next to get** has its own page in the left menu, with a filter for books or audiobooks. On a phone, open it from Upcoming.
+- Upcoming and Audiobooks have a new section, **Recently released**: what came out in the last 90 days, newest first, including volumes you own.
+- Pre-orders and tracked audiobooks without a date stay in Upcoming, under **Awaiting a release date**.
+- Correcting a book's ISBN no longer stops Shelf from updating its release date. Dates you typed are still never changed. If you corrected an ISBN in 1.14.0, clear the release date to let Shelf fill it in again.
+- If a volume list comes from Google Books and your key is missing, the update now says so, instead of saying the list has moved.
+
 ## 1.14.0
 
 - Track audiobook releases by series, choose a narrator and see upcoming recordings. Search AudioSilo Meta by title or paste an Audible series link. Refresh one series or all active audiobook series.

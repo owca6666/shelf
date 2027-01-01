@@ -231,7 +231,9 @@ def source_of(c: dict) -> dict:
 def reload(source: dict, isbns: list[str] = ()) -> dict | None:
     """Fetch a linked list again. None when it can no longer be found there."""
     if source["provider"] == "google":
-        volumes = GOOGLE.call("volumes", tuple(source["query"])) if config.GOOGLE_BOOKS_API_KEY else None
+        if not config.GOOGLE_BOOKS_API_KEY:
+            raise providers.Unavailable("Some lists come from Google Books, which needs your key. Add it in Settings")
+        volumes = GOOGLE.call("volumes", tuple(source["query"]))
         return {**source, "volumes": volumes} if volumes else None
     if source["provider"] == "poland":
         named = [g for g in poland.search(source["query"], isbns) if fold(g["name"]) == fold(source["name"])]

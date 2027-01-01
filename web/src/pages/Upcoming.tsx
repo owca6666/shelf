@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { LuHeadphones, LuCalendarPlus, LuCheck, LuEye, LuEyeOff } from "react-icons/lu";
-import { api, bookName, countdown, MEDIA, money, monthName, Release, shortDate } from "../api";
+import { LuHeadphones, LuCalendarPlus, LuCheck, LuEye, LuEyeOff, LuListChecks } from "react-icons/lu";
+import { api, bookName, countdown, MEDIA, money, monthName, plural, Release, shortDate } from "../api";
 import { follow } from "../find";
 import { AudioSearch } from "../AudioSearch";
 import { ShopPrice } from "../authors";
@@ -43,14 +43,35 @@ function Row({ r, off }: { r: Release; off?: boolean }) {
         {!!r.links.length && (r.media_type === "audiobook"
           ? <div className="shop-options"><StoreLinks links={r.links} /></div>
           : <details className="shop-options"><summary>Shop links</summary><StoreLinks links={r.links} /></details>)}
-        <div className="flex flex-wrap gap-2"><button className="btn btn-sm" onClick={() => open({ kind: "purchase", target: releaseTarget(r) })}><LuCheck size={14} />Mark as purchased</button><button className="btn btn-sm" onClick={edit}><LuCalendarPlus size={14} />{r.release_date ? "Edit" : "Set date"}</button><button className="btn btn-sm" disabled={busy} onClick={hide}>{off ? <LuEye size={14} /> : <LuEyeOff size={14} />}{off ? "Show again" : "Hide"}</button></div>
+        <div className="flex flex-wrap gap-2">{r.status !== "owned" && <button className="btn btn-sm" onClick={() => open({ kind: "purchase", target: releaseTarget(r) })}><LuCheck size={14} />Mark as purchased</button>}<button className="btn btn-sm" onClick={edit}><LuCalendarPlus size={14} />{r.release_date ? "Edit" : "Set date"}</button>{r.status !== "owned" && <button className="btn btn-sm" disabled={busy} onClick={hide}>{off ? <LuEye size={14} /> : <LuEyeOff size={14} />}{off ? "Show again" : "Hide"}</button>}</div>
       </div>
     </li>
   );
 }
-const Group = ({ title, note, rows, off }: { title: string; note?: string; rows: Release[]; off?: boolean }) => !rows.length ? null : (
-  <section className="mb-7"><h2 className="month-title">{title} <span>{rows.length}</span></h2>{note && <p className="text-sm text-muted">{note}</p>}<ul className="panel divide-y divide-line mt-2.5">{rows.map((r) => <Row key={`${r.series_id}-${r.number}-${r.format}`} r={r} off={off} />)}</ul></section>
+export const Group = ({ title, note, rows, off, total }: { title: string; note?: string; rows: Release[]; off?: boolean; total?: number }) => !rows.length ? null : (
+  <section className="mb-7"><h2 className="month-title">{title} <span>{total ?? rows.length}</span></h2>{note && <p className="text-sm text-muted">{note}</p>}<ul className="panel divide-y divide-line mt-2.5">{rows.map((r) => <Row key={`${r.series_id}-${r.number}-${r.format}`} r={r} off={off} />)}</ul></section>
 );
+
+/** Ordered or recorded, but without a date. These wait in Upcoming, not in Next to get. */
+export const undated = (r: Release) => r.recorded && !r.release_date && (r.status === "preorder" || r.media_type === "audiobook");
+
+export function Hidden({ rows }: { rows: Release[] }) {
+  const [peek, setPeek] = useState(false);
+  return !rows.length ? null : <>
+    <button className="btn mt-2 mb-5" aria-expanded={peek} onClick={() => setPeek(!peek)}>{peek ? <LuEyeOff size={15} /> : <LuEye size={15} />}{peek ? "Close hidden" : `Show hidden (${rows.length})`}</button>
+    {peek && <Group title="Hidden" note="These stay out of Upcoming, Next to get and the dashboard." rows={rows} off />}
+  </>;
+}
+
+const FEW = 5;
+/** The last 90 days. Only the newest few at first, so the coming months stay in view. */
+function Recent({ rows }: { rows: Release[] }) {
+  const [all, setAll] = useState(false);
+  return !rows.length ? null : <>
+    <Group title="Recently released" note="Out in the last 90 days, including ones you own." rows={all ? rows : rows.slice(0, FEW)} total={rows.length} />
+    {rows.length > FEW && <button className="btn btn-sm -mt-3 mb-7" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${rows.length}`}</button>}
+  </>;
+}
 
 function AudioForm({ close, saved }: { close: () => void; saved: () => void }) {
   const { reload, toast } = useApp(), { series, upcoming } = useData();
@@ -113,18 +134,19 @@ export function Upcoming({ audioOnly = false }: { audioOnly?: boolean }) {
   const [adding, setAdding] = useState(false);
   const audio = audioOnly;
   const matches = (r: Release) => !audio || r.media_type === "audiobook";
-  const u = { dated: upcoming.dated.filter(matches), next: upcoming.next.filter(matches),
-    arrived: upcoming.arrived.filter(matches), hidden: upcoming.hidden.filter(matches) };
+  const u = { dated: upcoming.dated.filter(matches), waiting: upcoming.next.filter((r) => matches(r) && undated(r)),
+    arrived: upcoming.arrived.filter(matches), recent: upcoming.recent.filter(matches), hidden: upcoming.hidden.filter(matches) };
   const [span, setSpan] = useStored<string>(audio ? "shelf.audio.span" : "shelf.span", "all");
-  const [peek, setPeek] = useState(false);
   const pre = (r: Release) => r.status === "preorder";
   const dated = u.dated.filter((r) => span === "all" || (span === "pre" ? pre(r) : r.days! <= Number(span)));
   const months = [...new Set(dated.map((r) => r.release_date!.slice(0, 7)))];
-  const next = span === "all" ? u.next : span === "pre" ? u.next.filter(pre) : [];
-  const empty = !dated.length && !next.length && !u.arrived.length;
+  const waiting = span === "all" ? u.waiting : span === "pre" ? u.waiting.filter(pre) : [];
+  const recent = u.recent.filter((r) => span === "all" || (span !== "pre" && -r.days! <= Number(span)));
+  const empty = !dated.length && !waiting.length && !u.arrived.length && !recent.length;
   return (
     <>
-      <PageHead title={audio ? "Audiobook releases" : "Upcoming releases"} sub={<>{dated.length} scheduled &middot; {u.arrived.length} out now &middot; {next.length} to follow</>}>
+      <PageHead title={audio ? "Audiobook releases" : "Upcoming releases"} sub={<>{dated.length} scheduled &middot; {u.arrived.length} out now &middot; {plural(u.recent.length, "recent release")}</>}>
+        <Link to="/next" className="btn no-rail"><LuListChecks size={16} />Next to get</Link>
         <button className="btn btn-primary" onClick={() => setAdding(true)}><LuHeadphones size={16} />Track audiobook</button>
       </PageHead>
       {audio && <AudioSearch />}
@@ -134,12 +156,11 @@ export function Upcoming({ audioOnly = false }: { audioOnly?: boolean }) {
         <Seg label="Show" value={span} onChange={setSpan} options={[["30", "30 days"], ["90", "90 days"], ["pre", "Pre-orders"], ["all", "All"]]} />
       </div>
       <Group title="Out now" note="Pre-orders past their release date. Mark them as purchased when they arrive." rows={u.arrived} />
+      <Recent rows={recent} />
       {months.map((m) => <Group key={m} title={monthName(m)} rows={dated.filter((r) => r.release_date!.startsWith(m))} />)}
-      <Group title="Next to get" note="The volume after your newest one in each series." rows={next.filter((r) => r.media_type !== "audiobook" || !r.recorded || !!r.release_date)} />
-      <Group title="Awaiting an audio release date" rows={next.filter((r) => r.media_type === "audiobook" && r.recorded && !r.release_date)} />
+      <Group title="Awaiting a release date" rows={waiting} />
       {empty && <Empty title="Nothing here">{span !== "all" ? <button className="btn" onClick={() => setSpan("all")}>Show all dates</button> : u.hidden.length ? "Everything due is hidden." : audio ? "Use Track audiobook to add a release, even if its date is unknown." : "Open a series and use Find volumes to bring in its release dates."}</Empty>}
-      {!!u.hidden.length && <button className="btn mt-2 mb-5" aria-expanded={peek} onClick={() => setPeek(!peek)}>{peek ? <LuEyeOff size={15} /> : <LuEye size={15} />}{peek ? "Close hidden" : `Show hidden (${u.hidden.length})`}</button>}
-      {peek && <Group title="Hidden" note="These stay out of Upcoming and the dashboard." rows={u.hidden} off />}
+      <Hidden rows={u.hidden} />
     </>
   );
 }

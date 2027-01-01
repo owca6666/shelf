@@ -13,7 +13,7 @@ Track books, manga, light novels and audiobooks on **Windows 11** or a **Docker*
 | Add a book or series | Search **Find books** by title, author or ISBN. Enter several volumes at once with a range such as `1-6, 8-10`. |
 | Find a missing volume | In **Library**, turn on **Has gaps**. Entering `1-6, 8-10` flags volume 7. |
 | Track an audiobook | Search **Audiobooks** by series, title or Audible series link. Preview the recordings and choose a narrator. |
-| Plan purchases | **Upcoming** shows dated releases, pre-orders and volumes still waiting for a date. Hide individual entries you want to skip. |
+| Plan purchases | **Upcoming** shows dated releases, pre-orders and what came out recently. **Next to get** lists the next volume of each series. Hide individual entries you want to skip. |
 | Track costs | The **Dashboard** separates spending from pre-orders. Compare bookshop prices on demand in Poland or the UK. |
 
 New to Shelf? Select **Try sample data** on the empty dashboard. Remove it later under **Settings → Sample data**. The interface is in English. Polish shops and editions are the default. Choose **Settings → Where you buy** to switch to the UK.
@@ -97,7 +97,11 @@ Expand **Review subscriptions from Audiobook Series Tracker** and choose `audiob
 
 ## Upcoming releases
 
-Filter by **30 days**, **90 days**, **Pre-orders** or **All**. Select **Mark as purchased** to record a purchase. **Hide** removes a release from Upcoming and the dashboard. **Show hidden** lets you bring it back. Completed series stay out of Upcoming except for pre-orders. Standalone books can still appear.
+Filter by **30 days**, **90 days**, **Pre-orders** or **All**. **Recently released** shows what came out in the last 90 days, including volumes you own. **Awaiting a release date** holds pre-orders and tracked audiobooks without a date.
+
+**Next to get** has its own page: the volume after your newest one in each series, if it has no future release date. On desktop, select it in the left menu. On a phone, open **Upcoming → Next to get**.
+
+Select **Mark as purchased** to record a purchase. **Hide** removes a release from Upcoming, Next to get and the dashboard. **Show hidden** lets you bring it back. Completed series stay out of Upcoming except for pre-orders. Standalone books can still appear.
 
 ## Covers
 

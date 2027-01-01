@@ -4,7 +4,7 @@ from datetime import date
 
 import pytest
 
-from app import config, discover, domain, jobs, providers, wiki
+from app import config, db, discover, domain, jobs, providers, wiki
 from test_api import new_series, ok
 
 
@@ -167,6 +167,26 @@ def test_google_is_offered_not_assumed(api, env, wikipedia):
     ok(api.post(f"/api/series/{s['id']}/source", json={"index": 0}))
     vols = {v["number"]: v for v in ok(api.get(f"/api/series/{s['id']}"))["volumes"]}
     assert set(vols) == {"1", "2", "4"} and vols["1"]["isbn13"] == isbn(902) and vols["4"]["release_date"] is None
+    env.setattr(config, "GOOGLE_BOOKS_API_KEY", "")
+    changes, unsure, problem = jobs._sync_all()
+    assert (changes, unsure) == (0, []) and "needs your key" in problem  # the list has not moved
+
+
+def test_correcting_an_isbn_keeps_the_date_automatic(api):
+    s = new_series(api)
+    v = ok(api.post("/api/volumes", json={"series_id": s["id"], "number": 1, "status": "wishlist", "isbn13": isbn(901), "release_date": "2027-03-01"}))
+
+    def listed(when):
+        source = {"provider": "wikipedia", "pages": [], "base": "x", "name": "", "media": None, "part": 0}
+        with db.write() as con:
+            discover.apply(con, s["id"], {"volumes": {1000: {"isbn13": isbn(902), "release_date": when}}}, source, add_all=False)
+        return ok(api.get(f"/api/series/{s['id']}"))["volumes"][0]["release_date"]
+    with db.write() as con:
+        con.execute("UPDATE volumes SET auto_date=release_date WHERE id=?", (v["id"],))  # as if Shelf had found it
+    ok(api.patch(f"/api/volumes/{v['id']}", json={"isbn13": isbn(902)}))
+    assert listed("2027-04-01") == "2027-04-01"
+    ok(api.patch(f"/api/volumes/{v['id']}", json={"release_date": "2027-05-05"}))
+    assert listed("2027-06-01") == "2027-05-05"  # what you typed wins
 
 
 def test_upgrade_from_1_0(env, tmp_path):

@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { LuHeadphones, LuBookPlus, LuCalendarClock, LuLayoutDashboard, LuLibrary, LuMoon, LuPlus, LuSearch, LuSettings, LuSun } from "react-icons/lu";
+import { LuHeadphones, LuBookPlus, LuCalendarClock, LuLayoutDashboard, LuLibrary, LuListChecks, LuMoon, LuPlus, LuSearch, LuSettings, LuSun } from "react-icons/lu";
 import { api } from "./api";
 import { Drawers } from "./forms";
 import { Palette } from "./palette";
 import { Dashboard } from "./pages/Dashboard";
 import { AuthorPage } from "./pages/AuthorPage";
 import { FindBooks } from "./pages/FindBooks";
+import { NextToGet, nextToGet } from "./pages/NextToGet";
 import { Library } from "./pages/Library";
 import { SeriesPage } from "./pages/SeriesPage";
 import { Settings } from "./pages/Settings";
@@ -16,7 +17,7 @@ import { Empty, Loading } from "./ui";
 
 const NAV: [string, string, any][] = [["/", "Dashboard", LuLayoutDashboard], ["/library", "Library", LuLibrary], ["/find", "Find books", LuBookPlus], ["/upcoming", "Upcoming", LuCalendarClock], ["/settings", "Settings", LuSettings]];
 
-const DESKTOP: typeof NAV = [...NAV.slice(0, 4), ["/audiobooks", "Audiobooks", LuHeadphones], NAV[4]];
+const DESKTOP: typeof NAV = [...NAV.slice(0, 4), ["/next", "Next to get", LuListChecks], ["/audiobooks", "Audiobooks", LuHeadphones], NAV[4]];
 
 function ThemeButton() {
   const [theme, setTheme] = useStored<string>("shelf.theme", "dark");
@@ -45,6 +46,7 @@ function Shell({ session, signOut }) {
     return () => removeEventListener("keydown", onKey);
   }, []);
   const active = (to: string) => (to === "/" ? path === "/" : path.startsWith(to) || (to === "/library" && (path.startsWith("/series/") || path.startsWith("/author/"))));
+  const counts: Record<string, number> = data ? { "/upcoming": data.upcoming.dated.length, "/next": nextToGet(data.upcoming.next).length } : {};
   const page = DESKTOP.find(([to]) => active(to))?.[1];
   useEffect(() => { document.title = page && page !== "Dashboard" ? `${page} · Shelf` : "Shelf"; }, [page]);
   const id = /^\/series\/(\d+)$/.exec(path);
@@ -56,7 +58,7 @@ function Shell({ session, signOut }) {
           {DESKTOP.map(([to, name, Icon]) => (
             <Link key={to} to={to} className="rail-item" aria-current={active(to) ? "page" : undefined}>
               <Icon size={19} aria-hidden="true" />{name}
-              {to === "/upcoming" && !!data?.upcoming.dated.length && <span>{data.upcoming.dated.length}</span>}
+              {!!counts[to] && <span>{counts[to]}</span>}
             </Link>
           ))}
         </nav>
@@ -74,11 +76,11 @@ function Shell({ session, signOut }) {
       </header>
       <main className="page-wrap">
         {error && <div role="alert" className="panel p-3 mb-4 flex items-center justify-between gap-3 text-sm"><span>{error}</span><button className="btn btn-sm" onClick={reload}>Try again</button></div>}
-        {!data ? !error && <Loading /> : path === "/" ? <Dashboard /> : path === "/library" ? <Library /> : path === "/audiobooks" ? <Upcoming key="audio" audioOnly /> : path === "/upcoming" ? <Upcoming key="all" /> : path === "/find" ? <FindBooks /> : path === "/settings" ? <Settings session={session} signOut={signOut} /> : path.startsWith("/author/") ? <AuthorPage name={decode(path.slice(8))} /> : id ? <SeriesPage id={Number(id[1])} /> : <Empty title="Page not found"><Link to="/" className="btn mt-3">Go to dashboard</Link></Empty>}
+        {!data ? !error && <Loading /> : path === "/" ? <Dashboard /> : path === "/library" ? <Library /> : path === "/audiobooks" ? <Upcoming key="audio" audioOnly /> : path === "/upcoming" ? <Upcoming key="all" /> : path === "/next" ? <NextToGet /> : path === "/find" ? <FindBooks /> : path === "/settings" ? <Settings session={session} signOut={signOut} /> : path.startsWith("/author/") ? <AuthorPage name={decode(path.slice(8))} /> : id ? <SeriesPage id={Number(id[1])} /> : <Empty title="Page not found"><Link to="/" className="btn mt-3">Go to dashboard</Link></Empty>}
       </main>
       </div>
       <nav className="mobile-nav fixed bottom-0 inset-x-0 z-30 border-t border-line bg-surface grid grid-cols-5" aria-label="Main" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
-        {NAV.map(([to, name, Icon]) => <Link key={to} to={to} aria-current={active(to) || (to === "/upcoming" && path === "/audiobooks") ? "page" : undefined} className="flex flex-col items-center gap-1 py-2.5 text-xs font-medium text-muted aria-[current=page]:text-accent"><Icon size={20} aria-hidden="true" />{name}</Link>)}
+        {NAV.map(([to, name, Icon]) => <Link key={to} to={to} aria-current={active(to) || (to === "/upcoming" && (path === "/audiobooks" || path === "/next")) ? "page" : undefined} className="flex flex-col items-center gap-1 py-2.5 text-xs font-medium text-muted aria-[current=page]:text-accent"><Icon size={20} aria-hidden="true" />{name}</Link>)}
       </nav>
       {data && drawer && <Drawers />}
       {data && searching && <Palette onClose={() => setSearching(false)} />}

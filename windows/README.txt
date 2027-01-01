@@ -141,8 +141,12 @@ rechecks upcoming wishlist and pre-order dates it filled from the ISBN.
 Dates you enter are kept. Shelf keeps print and audio lists separate.
 For imports use media_type audiobook and the optional narrator column.
 
-UPCOMING
-Click Hide on a book to keep it out of Upcoming and the dashboard. To bring it
+UPCOMING AND NEXT TO GET
+Recently released, in Upcoming, shows what came out in the last 90 days,
+including volumes you own. Next to get, in the sidebar, lists the volume after
+your newest one in each series, if it has no future release date. In a narrow
+window, open Upcoming and click Next to get.
+Click Hide on a book to keep it out of both pages and the dashboard. To bring it
 back, use Show hidden at the bottom of the page. Series marked Completed, or
 where you own every volume, are left out, except for books you pre-ordered.
 

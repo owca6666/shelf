@@ -38,7 +38,7 @@ export interface Store { id?: number; key?: string; name: string; enabled: boole
 export interface Settings { region: string; currency: string; amazon_domain: string; auto_lookup: boolean; prices_from: string }
 export interface Overview {
   series: Series[]; settings: Settings; stores: Store[]; stats: Stats;
-  upcoming: { today: string; horizon: Record<string, string>; arrived: Release[]; dated: Release[]; next: Release[]; hidden: Release[]; finished: Release[] };
+  upcoming: { today: string; horizon: Record<string, string>; arrived: Release[]; recent: Release[]; dated: Release[]; next: Release[]; hidden: Release[]; finished: Release[] };
 }
 
 export class ApiError extends Error {
@@ -102,6 +102,7 @@ export function monthName(ym: string, style: "short" | "long" = "long"): string 
   return new Date(`${ym}-15T12:00:00`).toLocaleDateString("en-GB", { month: style, year: "numeric" });
 }
 export function countdown(days: number): string {
+  if (days < 0) return days === -1 ? "Yesterday" : days > -14 ? `${-days} days ago` : `${Math.round(-days / 7)} weeks ago`;
   return days === 0 ? "Today" : days === 1 ? "Tomorrow" : days < 14 ? `In ${days} days` : days < 60 ? `In ${Math.round(days / 7)} weeks` : `In ${Math.round(days / 30)} months`;
 }
 export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-GB")} ${n === 1 ? one : many}`;

@@ -5,6 +5,7 @@ from . import domain
 from .repo import preorder_cost, virtual_volume
 
 MEDIA = ("light_novel", "manga", "other", "audiobook")
+RECENT = 90  # days a release counts as recent
 
 
 def _bucket(volumes: list[dict]) -> dict:
@@ -83,11 +84,12 @@ def stats(library: list[dict], currency: str, today: date) -> dict:
 
 def upcoming(library: list[dict], stores: list[dict], where: dict, today: date) -> dict:
     """arrived: pre-orders already released. dated: future releases. next: next volume to get, no future date.
+    recent: other releases of the last 90 days, including ones you own.
 
     hidden: any of those the user hid. finished: next volumes of series that are complete, for the series page only.
     """
-    arrived, dated, nxt, hidden, finished = [], [], [], [], []
-    iso = today.isoformat()
+    arrived, dated, nxt, hidden, finished, recent = [], [], [], [], [], []
+    iso, since = today.isoformat(), (today - timedelta(days=RECENT)).isoformat()
     for s in library:
         # Audio volumes already have their exact fallback. The card may show another recording.
         default_cover = None if s["media_type"] == "audiobook" else s["cover"]
@@ -96,6 +98,15 @@ def upcoming(library: list[dict], stores: list[dict], where: dict, today: date) 
         listed = set()
         held = {v["number_milli"] for v in s["volumes"] if v["status"] == "owned" and not v.get("side_story")}
         for v in s["volumes"]:
+            if (v["status"] != "preorder" and since <= (v["release_date"] or "") < iso
+                    and s["status"] != "dropped" and (s["status"] != "completed" or s["single"])):
+                off = v["number"] in s["hidden"]
+                if not off or v["status"] != "owned":
+                    (hidden if off else recent).append({
+                        **head, **v, "volume_id": v["id"], "cover": v["cover"] or default_cover, "recorded": True,
+                        "days": (date.fromisoformat(v["release_date"]) - today).days})
+                if off:
+                    listed.add(v["number_milli"])  # hidden once is enough
             if not _follows(s, v):
                 continue
             put = hidden.append if v["number"] in s["hidden"] else None
@@ -130,7 +141,8 @@ def upcoming(library: list[dict], stores: list[dict], where: dict, today: date) 
                         "currency": None, "unannounced": past_end})
     dated.sort(key=lambda r: (r["release_date"], r["series_title"].lower(), r["number_milli"]))
     arrived.sort(key=lambda r: r["release_date"], reverse=True)
+    recent.sort(key=lambda r: r["release_date"], reverse=True)
     hidden.sort(key=lambda r: (r["series_title"].lower(), r["number_milli"]))
     nxt.sort(key=lambda r: (r["series_title"].lower(), r["number_milli"]))
     return {"today": iso, "horizon": {d: (today + timedelta(days=d)).isoformat() for d in (30, 90)},
-            "arrived": arrived, "dated": dated, "next": nxt, "hidden": hidden, "finished": finished}
+            "arrived": arrived, "recent": recent, "dated": dated, "next": nxt, "hidden": hidden, "finished": finished}
