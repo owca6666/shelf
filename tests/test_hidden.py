@@ -96,3 +96,5 @@ def test_recently_released(api):
     assert names(api, "recent") == [("Single", "1"), ("A", "2")] and names(api, "hidden") == [("A", "3")]  # so it can come back
     ok(api.post(f"/api/series/{a}/hide", json={"number": 3, "hidden": False}))
     assert names(api, "recent")[0] == ("A", "3") and names(api, "hidden") == []
+    ok(api.post(f"/api/series/{a}/hide", json={"number": 2, "hidden": True}))  # an owned one
+    assert ("A", "2") not in names(api, "recent") and names(api, "hidden") == [("A", "2")]

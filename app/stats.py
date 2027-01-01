@@ -101,10 +101,9 @@ def upcoming(library: list[dict], stores: list[dict], where: dict, today: date) 
             if (v["status"] != "preorder" and since <= (v["release_date"] or "") < iso
                     and s["status"] != "dropped" and (s["status"] != "completed" or s["single"])):
                 off = v["number"] in s["hidden"]
-                if not off or v["status"] != "owned":
-                    (hidden if off else recent).append({
-                        **head, **v, "volume_id": v["id"], "cover": v["cover"] or default_cover, "recorded": True,
-                        "days": (date.fromisoformat(v["release_date"]) - today).days})
+                (hidden if off else recent).append({
+                    **head, **v, "volume_id": v["id"], "cover": v["cover"] or default_cover, "recorded": True,
+                    "days": (date.fromisoformat(v["release_date"]) - today).days})
                 if off:
                     listed.add(v["number_milli"])  # hidden once is enough
             if not _follows(s, v):

@@ -2,6 +2,11 @@
 
 The section for each version becomes the notes of its release.
 
+## 1.15.1
+
+- **Recently released** has a **Hide owned** button that leaves out the books and audiobooks you already own. Shelf remembers your choice in that browser.
+- You can also hide a single volume you own. **Show hidden** brings it back.
+
 ## 1.15.0
 
 - **Next to get** has its own page in the left menu, with a filter for books or audiobooks. On a phone, open it from Upcoming.

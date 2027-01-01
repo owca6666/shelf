@@ -143,7 +143,8 @@ For imports use media_type audiobook and the optional narrator column.
 
 UPCOMING AND NEXT TO GET
 Recently released, in Upcoming, shows what came out in the last 90 days,
-including volumes you own. Next to get, in the sidebar, lists the volume after
+including volumes you own. Click Hide owned to leave those out.
+Next to get, in the sidebar, lists the volume after
 your newest one in each series, if it has no future release date. In a narrow
 window, open Upcoming and click Next to get.
 Click Hide on a book to keep it out of both pages and the dashboard. To bring it

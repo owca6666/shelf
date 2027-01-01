@@ -20,7 +20,7 @@ export function NextToGet() {
       <div className="mb-5"><Seg label="Type" value={type} onChange={setType} options={TYPES.map(([k, name]) => [k, name])} /></div>
       <Group title="Next volumes" rows={rows} />
       {!rows.length && <Empty title="Nothing to get">{type === "all" ? "You're up to date. Volumes with a future date are in Upcoming." : "Nothing of this type. Try All types."}</Empty>}
-      <Hidden rows={u.hidden.filter((r) => fits(r) && (!r.release_date || r.release_date < u.today))} />
+      <Hidden rows={u.hidden.filter((r) => fits(r) && r.status !== "owned" && (!r.release_date || r.release_date < u.today))} />
     </>
   );
 }

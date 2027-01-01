@@ -43,13 +43,13 @@ function Row({ r, off }: { r: Release; off?: boolean }) {
         {!!r.links.length && (r.media_type === "audiobook"
           ? <div className="shop-options"><StoreLinks links={r.links} /></div>
           : <details className="shop-options"><summary>Shop links</summary><StoreLinks links={r.links} /></details>)}
-        <div className="flex flex-wrap gap-2">{r.status !== "owned" && <button className="btn btn-sm" onClick={() => open({ kind: "purchase", target: releaseTarget(r) })}><LuCheck size={14} />Mark as purchased</button>}<button className="btn btn-sm" onClick={edit}><LuCalendarPlus size={14} />{r.release_date ? "Edit" : "Set date"}</button>{r.status !== "owned" && <button className="btn btn-sm" disabled={busy} onClick={hide}>{off ? <LuEye size={14} /> : <LuEyeOff size={14} />}{off ? "Show again" : "Hide"}</button>}</div>
+        <div className="flex flex-wrap gap-2">{r.status !== "owned" && <button className="btn btn-sm" onClick={() => open({ kind: "purchase", target: releaseTarget(r) })}><LuCheck size={14} />Mark as purchased</button>}<button className="btn btn-sm" onClick={edit}><LuCalendarPlus size={14} />{r.release_date ? "Edit" : "Set date"}</button><button className="btn btn-sm" disabled={busy} onClick={hide}>{off ? <LuEye size={14} /> : <LuEyeOff size={14} />}{off ? "Show again" : "Hide"}</button></div>
       </div>
     </li>
   );
 }
-export const Group = ({ title, note, rows, off, total }: { title: string; note?: string; rows: Release[]; off?: boolean; total?: number }) => !rows.length ? null : (
-  <section className="mb-7"><h2 className="month-title">{title} <span>{total ?? rows.length}</span></h2>{note && <p className="text-sm text-muted">{note}</p>}<ul className="panel divide-y divide-line mt-2.5">{rows.map((r) => <Row key={`${r.series_id}-${r.number}-${r.format}`} r={r} off={off} />)}</ul></section>
+export const Group = ({ title, note, rows, off }: { title: string; note?: string; rows: Release[]; off?: boolean }) => !rows.length ? null : (
+  <section className="mb-7"><h2 className="month-title">{title} <span>{rows.length}</span></h2>{note && <p className="text-sm text-muted">{note}</p>}<ul className="panel divide-y divide-line mt-2.5">{rows.map((r) => <Row key={`${r.series_id}-${r.number}-${r.format}`} r={r} off={off} />)}</ul></section>
 );
 
 /** Ordered or recorded, but without a date. These wait in Upcoming, not in Next to get. */
@@ -66,11 +66,18 @@ export function Hidden({ rows }: { rows: Release[] }) {
 const FEW = 5;
 /** The last 90 days. Only the newest few at first, so the coming months stay in view. */
 function Recent({ rows }: { rows: Release[] }) {
-  const [all, setAll] = useState(false);
-  return !rows.length ? null : <>
-    <Group title="Recently released" note="Out in the last 90 days, including ones you own." rows={all ? rows : rows.slice(0, FEW)} total={rows.length} />
-    {rows.length > FEW && <button className="btn btn-sm -mt-3 mb-7" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${rows.length}`}</button>}
-  </>;
+  const [all, setAll] = useState(false), [mode, setMode] = useStored<string>("shelf.recent", "all"), noOwned = mode === "unowned";
+  const owned = rows.filter((r) => r.status === "owned").length;
+  const shown = noOwned ? rows.filter((r) => r.status !== "owned") : rows;
+  return !rows.length ? null : <section className="mb-7">
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      <h2 className="month-title">Recently released <span>{shown.length}</span></h2>
+      {!!owned && <button className="btn btn-sm" onClick={() => setMode(noOwned ? "all" : "unowned")}>{noOwned ? <LuEye size={14} /> : <LuEyeOff size={14} />}{noOwned ? `Show owned (${owned})` : `Hide owned (${owned})`}</button>}
+    </div>
+    <p className="text-sm text-muted">{!shown.length ? "You own everything in this list." : noOwned ? "Out in the last 90 days, without the ones you own." : "Out in the last 90 days, including ones you own."}</p>
+    {!!shown.length && <ul className="panel divide-y divide-line mt-2.5">{(all ? shown : shown.slice(0, FEW)).map((r) => <Row key={r.volume_id} r={r} />)}</ul>}
+    {shown.length > FEW && <button className="btn btn-sm mt-3" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${shown.length}`}</button>}
+  </section>;
 }
 
 function AudioForm({ close, saved }: { close: () => void; saved: () => void }) {

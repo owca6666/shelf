@@ -97,7 +97,7 @@ Expand **Review subscriptions from Audiobook Series Tracker** and choose `audiob
 
 ## Upcoming releases
 
-Filter by **30 days**, **90 days**, **Pre-orders** or **All**. **Recently released** shows what came out in the last 90 days, including volumes you own. **Awaiting a release date** holds pre-orders and tracked audiobooks without a date.
+Filter by **30 days**, **90 days**, **Pre-orders** or **All**. **Recently released** shows what came out in the last 90 days, including volumes you own. Select **Hide owned** to leave those out. **Awaiting a release date** holds pre-orders and tracked audiobooks without a date.
 
 **Next to get** has its own page: the volume after your newest one in each series, if it has no future release date. On desktop, select it in the left menu. On a phone, open **Upcoming → Next to get**.
 

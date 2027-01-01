@@ -2,7 +2,7 @@
 
 Tracker for books, manga, light novels and audiobooks: series, missing volumes, spending, upcoming releases, prices.
 One codebase, two versions: a **Windows 11 app** and a **Docker image** (used through Portainer).
-Repository: https://github.com/owca6666/shelf (public). State when written: **1.15.0**, 1 January 2027, 213 tests passing.
+Repository: https://github.com/owca6666/shelf (public). State when written: **1.15.1**, 1 January 2027, 213 tests passing.
 `README.md` is the user guide. This file is what you need to change the code.
 
 ## Rules from the owner
