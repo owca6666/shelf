@@ -56,7 +56,8 @@ all their books and series.
 
 DASHBOARD AND NAVIGATION
 Click View details to open the next release. Scroll Recently added sideways
-to see more titles. Spending and gaps appear below. Click Audiobooks in the
+to see more titles. Books and audiobooks each have their own row of totals.
+Spending and gaps appear below. Click Audiobooks in the
 sidebar, or Upcoming then Audiobooks in a narrow window. Expand Shop links
 on a release to see the shops.
 

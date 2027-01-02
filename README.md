@@ -129,7 +129,7 @@ Shelf checks prices only when you choose **Check prices**, **Show prices** in Fi
 | United Kingdom | Travelling Man and Books2Door in GBP, preferring in-stock offers |
 | Both | Polish editions from Świat Książki and other editions from UK shops |
 
-The dashboard totals what you paid for owned volumes and shows pre-orders separately. It keeps currencies separate and never substitutes shop prices for missing purchase amounts.
+The dashboard totals what you paid for owned volumes and shows pre-orders separately. Books and audiobooks each have their own totals. It keeps currencies separate and never substitutes shop prices for missing purchase amounts.
 
 Expand **Shop links** on a book release to see your enabled shops. Shelf prefers a saved product link, then a product page or a search by ISBN or title. Edit shop templates and their order in **Settings**.
 

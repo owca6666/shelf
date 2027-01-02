@@ -2,7 +2,7 @@
 import os
 from pathlib import Path
 
-VERSION = "1.15.1"
+VERSION = "1.15.2"
 ROOT = Path(__file__).resolve().parent.parent
 
 

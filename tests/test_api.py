@@ -99,6 +99,23 @@ def test_audiobook_release_is_independent_of_print(api):
     assert stats["by_media"]["audiobook"]["spent"] == stats["months"][0]["audiobook"] == 999
 
 
+def test_books_and_audiobooks_have_their_own_totals(api):
+    paper, audio = new_series(api, media_type="manga"), new_series(api, title="Heard", media_type="audiobook")
+    def add(s, n, **kw):
+        ok(api.post("/api/volumes", json={"series_id": s["id"], "number": n, **kw}))
+    add(paper, 1, price_paid=899), add(paper, 2, status="preorder", rrp=999, release_date=day(5))
+    add(audio, 1), add(audio, 2, price_paid=500), add(audio, 4, status="wishlist", release_date=day(9))
+    t = ok(api.get("/api/stats"))
+    b, a = t["books"], t["audiobooks"]
+    assert (b["titles"], b["owned_count"], b["spent"], b["unpriced_count"], b["upcoming_count"]) == (1, 1, 899, 0, 1)
+    assert (a["titles"], a["owned_count"], a["spent"], a["unpriced_count"], a["upcoming_count"]) == (1, 2, 500, 1, 1)
+    assert b["preorders"]["committed"] == 999 and a["preorders"]["committed"] == 0
+    assert sum(f["count"] for f in b["by_format"].values()) == 1
+    for k in ("owned_count", "spent", "unpriced_count", "upcoming_count"):
+        assert t[k] == a[k] + b[k]
+    assert t["completion"]["owned"] == a["completion"]["owned"] + b["completion"]["owned"]
+
+
 def test_audio_date_changes_only_while_automatic(api, env):
     s = new_series(api, media_type="audiobook")
     v = ok(api.post("/api/volumes", json={"series_id": s["id"], "number": 1, "status": "wishlist"}))

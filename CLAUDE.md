@@ -2,7 +2,7 @@
 
 Tracker for books, manga, light novels and audiobooks: series, missing volumes, spending, upcoming releases, prices.
 One codebase, two versions: a **Windows 11 app** and a **Docker image** (used through Portainer).
-Repository: https://github.com/owca6666/shelf (public). State when written: **1.15.1**, 1 January 2027, 213 tests passing.
+Repository: https://github.com/owca6666/shelf (public). State when written: **1.15.2**, 2 January 2027, 214 tests passing.
 `README.md` is the user guide. This file is what you need to change the code.
 
 ## Rules from the owner
@@ -48,7 +48,7 @@ A push that keeps the same version is only tested, unless that version's release
 | `repo.py` | Reads and writes; `series_out` and `volume_out` shape what the API returns |
 | `domain.py` | Volume numbers, ranges, money, ISBNs, gaps and progress |
 | `models.py` | Validation. A field added to `SeriesIn` or `VolumeIn` also needs a migration |
-| `stats.py` | Dashboard totals and Upcoming; `_follows` decides which recorded volumes count as upcoming, and `upcoming` adds the next one to get and `recent`, the last 90 days (`RECENT`) |
+| `stats.py` | Dashboard totals (`books` and `audiobooks` apart) and Upcoming; `_follows` decides which recorded volumes count as upcoming, and `upcoming` adds the next one to get and `recent`, the last 90 days (`RECENT`) |
 | `db.py` | Connections, migrations and database backups |
 | `jobs.py` | Daily update, cover lookups, price check, progress in `state` |
 | `discover.py`, `poland.py`, `wiki.py` | Finding volume lists and applying them |

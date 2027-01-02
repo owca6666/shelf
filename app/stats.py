@@ -22,7 +22,20 @@ def _follows(s: dict, v: dict) -> bool:
         v["status"] != "owned" and s["status"] != "dropped" and (s["status"] != "completed" or s["single"]))
 
 
+SEPARATE = ("spent", "average", "owned_count", "unpriced_count", "preorders", "other_currencies", "by_format", "completion", "upcoming_count")
+
+
 def stats(library: list[dict], currency: str, today: date) -> dict:
+    """Totals for everything, then for books and audiobooks apart, as the dashboard shows them."""
+    out = _totals(library, currency, today)
+    for name, audio in (("books", False), ("audiobooks", True)):
+        part = [s for s in library if (s["media_type"] == "audiobook") == audio]
+        totals = _totals(part, currency, today)
+        out[name] = {"titles": len(part), **{k: totals[k] for k in SEPARATE}}
+    return out
+
+
+def _totals(library: list[dict], currency: str, today: date) -> dict:
     """Headline money figures cover `currency` only; other currencies are listed separately."""
     rows = [(s, v) for s in library for v in s["volumes"]]
     owned_all = [(s, v) for s, v in rows if v["status"] == "owned"]

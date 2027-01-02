@@ -2,6 +2,11 @@
 
 The section for each version becomes the notes of its release.
 
+## 1.15.2
+
+- The dashboard counts books and audiobooks separately. Each has its own row: spent, owned, series completion and upcoming releases.
+- Gaps to fill and the spending breakdown no longer mix the two either.
+
 ## 1.15.1
 
 - **Recently released** has a **Hide owned** button that leaves out the books and audiobooks you already own. Shelf remembers your choice in that browser.

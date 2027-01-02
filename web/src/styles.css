@@ -155,7 +155,8 @@ dialog.palette { position: fixed; margin: 10vh auto auto; width: min(620px, calc
 .spot-copy p { color:#e0ebe8; font-size:.96rem; }
 .spot-link { display:inline-flex; gap:.8rem; align-items:center; background:#ffedcb; color:#233637; border-radius:9px; padding:.55rem .95rem; font-size:.9rem; font-weight:600; margin-top:1.25rem; }
 .spot-link:hover { background:white; }
-.stat-band { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); margin:1.15rem 0 2rem; background:var(--surface); border:1px solid var(--line); border-radius:16px; padding:.85rem 0; }
+.stat-band { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); margin-top:.5rem; background:var(--surface); border:1px solid var(--line); border-radius:16px; padding:.85rem 0; }
+.totals { display:grid; gap:1.1rem; margin:1.15rem 0 2rem; }
 .shelf-stat { padding:.25rem clamp(.8rem,1.6vw,1.75rem); border-left:1px solid var(--line); font-variant-numeric:tabular-nums; }
 .shelf-stat:first-child { border:0; }
 .shelf-stat p:nth-child(2) { font-size:clamp(1.35rem,2vw,1.95rem); }

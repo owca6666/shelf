@@ -20,7 +20,10 @@ export interface Series {
 }
 export interface Bucket { count: number; spent: number; average: number | null }
 export interface Month { month: string; light_novel: number; manga: number; audiobook: number; other: number; count: number }
+/** Totals for books only, or audiobooks only. */
+export type Part = { titles: number } & Pick<Stats, "spent" | "average" | "owned_count" | "unpriced_count" | "preorders" | "other_currencies" | "by_format" | "completion" | "upcoming_count">;
 export interface Stats {
+  books: Part; audiobooks: Part;
   currency: string; spent: number; average: number | null; owned_count: number; unpriced_count: number; undated_spend: number;
   preorders: { count: number; committed: number; unpriced: number };
   other_currencies: { currency: string; spent: number; committed: number }[];
